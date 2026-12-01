@@ -9,6 +9,10 @@ let package = Package(
     ],
     targets: [
         .target(name: "SymbiodockCore"),
-        .testTarget(name: "SymbiodockCoreTests", dependencies: ["SymbiodockCore"]),
+        .testTarget(
+            name: "SymbiodockCoreTests",
+            dependencies: ["SymbiodockCore"],
+            resources: [.copy("Fixtures")]
+        ),
     ]
 )
