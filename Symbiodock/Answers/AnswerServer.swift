@@ -6,7 +6,8 @@ import os
 /// Listens on the answer socket for `symbiodock-bridge` connections. One connection is one
 /// pending question; it goes to `PendingQuestions`, which answers or releases it.
 ///
-/// All socket work runs on one serial queue; the state it touches is confined to that queue.
+/// The listener runs on one serial queue and each connection on its own, so one slow or
+/// silent bridge never holds up another; each queue's state is confined to it.
 final class AnswerServer: @unchecked Sendable {
     /// Errors as numbers only; never a path or a payload.
     private static let log = Logger(subsystem: "com.yigtwxx.Symbiodock", category: "answers")
@@ -16,6 +17,8 @@ final class AnswerServer: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.yigtwxx.Symbiodock.answers")
     /// Queue only.
     private var listenSource: DispatchSourceRead?
+    /// Queue only. The listen source is suspended while the process is out of descriptors.
+    private var acceptPaused = false
 
     init(path: String, pending: PendingQuestions) {
         self.path = path
@@ -31,6 +34,11 @@ final class AnswerServer: @unchecked Sendable {
     func stop() {
         queue.sync {
             guard let source = listenSource else { return }
+            // A suspended source never runs its cancel handler.
+            if acceptPaused {
+                acceptPaused = false
+                source.resume()
+            }
             source.cancel()
             listenSource = nil
             unlink(path)
@@ -107,12 +115,18 @@ final class AnswerServer: @unchecked Sendable {
         while true {
             let client = accept(listener, nil, nil)
             if client < 0 {
-                if errno == EINTR { continue }
+                let code = errno
+                if code == EINTR || code == ECONNABORTED { continue }
+                // The waiting client stays queued and the listener stays readable: without a
+                // pause the source would fire again at once and spin.
+                if code == EMFILE || code == ENFILE || code == ENOBUFS || code == ENOMEM {
+                    pauseAccepting(errno: code)
+                }
                 return
             }
             _ = fcntl(client, F_SETFD, FD_CLOEXEC)
-            // macOS hands the listener's O_NONBLOCK on; reads are driven by a read source.
-            _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) & ~O_NONBLOCK)
+            // Never blocking: reads are driven by a read source, writes wait in `poll`.
+            _ = fcntl(client, F_SETFL, fcntl(client, F_GETFL) | O_NONBLOCK)
             var uid: uid_t = 0
             var gid: gid_t = 0
             guard getpeereid(client, &uid, &gid) == 0, uid == getuid() else {
@@ -121,12 +135,10 @@ final class AnswerServer: @unchecked Sendable {
             }
             var on: Int32 = 1
             setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-            // A bridge that stops reading cannot hold the queue for long.
-            var timeout = timeval(tv_sec: 2, tv_usec: 0)
-            setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
 
             let pending = pending
-            let connection = AnswerConnection(fd: client, queue: queue)
+            let connection = AnswerConnection(
+                fd: client, queue: DispatchQueue(label: "com.yigtwxx.Symbiodock.answers.connection"))
             connection.start(
                 onRequest: { request, connection in
                     // Main-queue order keeps an add ahead of the same connection's close.
@@ -141,10 +153,25 @@ final class AnswerServer: @unchecked Sendable {
                 })
         }
     }
+
+    /// Stops accepting for a second while the process has no descriptor to spare.
+    private func pauseAccepting(errno code: Int32) {
+        guard let source = listenSource, !acceptPaused else { return }
+        acceptPaused = true
+        source.suspend()
+        Self.log.error("answer socket accept paused: errno \(code, privacy: .public)")
+        queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.resumeAccepting() }
+    }
+
+    private func resumeAccepting() {
+        guard acceptPaused, let source = listenSource else { return }
+        acceptPaused = false
+        source.resume()
+    }
 }
 
 /// One bridge connection. It reads one framed request, then waits: for the island's reply,
-/// for a release, or for the bridge to close. Its state is confined to the server's queue.
+/// for a release, or for the bridge to close. Its state is confined to its own queue.
 final class AnswerConnection: @unchecked Sendable {
     private enum Phase { case reading, pending, finished }
 
@@ -163,19 +190,20 @@ final class AnswerConnection: @unchecked Sendable {
         self.queue = queue
     }
 
-    /// Called on the queue.
     func start(
         onRequest: @escaping @Sendable (HookRequest, AnswerConnection) -> Void,
         onClose: @escaping @Sendable (UUID) -> Void
     ) {
-        self.onRequest = onRequest
-        self.onClose = onClose
-        let fd = fd
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        source.setEventHandler { self.readAvailable() }
-        source.setCancelHandler { close(fd) }
-        self.source = source
-        source.resume()
+        queue.async {
+            self.onRequest = onRequest
+            self.onClose = onClose
+            let fd = self.fd
+            let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: self.queue)
+            source.setEventHandler { self.readAvailable() }
+            source.setCancelHandler { close(fd) }
+            self.source = source
+            source.resume()
+        }
     }
 
     /// Writes the framed reply, if any, and closes. Without a reply the bridge prints
@@ -231,17 +259,29 @@ final class AnswerConnection: @unchecked Sendable {
         source = nil
     }
 
+    /// A bridge that stops reading gets this long; then the reply is dropped.
+    private static let writeDeadline: TimeInterval = 2
+
     private func writeAll(_ data: Data) -> Bool {
-        data.withUnsafeBytes { raw -> Bool in
+        let deadline = Date().addingTimeInterval(Self.writeDeadline)
+        return data.withUnsafeBytes { raw -> Bool in
             guard let base = raw.baseAddress else { return true }
             var offset = 0
             while offset < raw.count {
                 let written = write(fd, base + offset, raw.count - offset)
-                if written < 0 {
-                    if errno == EINTR { continue }
-                    return false
+                if written >= 0 {
+                    offset += written
+                    continue
                 }
-                offset += written
+                let code = errno
+                if code == EINTR { continue }
+                guard code == EAGAIN else { return false }
+                let left = Int32(deadline.timeIntervalSinceNow * 1000)
+                guard left > 0 else { return false }
+                var wait = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
+                let ready = poll(&wait, 1, left)
+                if ready < 0, errno == EINTR { continue }
+                guard ready > 0 else { return false }
             }
             return true
         }

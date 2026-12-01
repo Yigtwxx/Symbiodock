@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SymbiodockCore
 import os
@@ -85,32 +86,75 @@ struct HookInstaller: Sendable {
 
     /// Returns whether the file was written.
     private func install(_ target: Target, command: String) throws -> Bool {
-        // A settings file kept elsewhere through a link stays a link: its target is written.
-        let file = target.file.resolvingSymlinksInPath()
-        let existing: Data?
-        if FileManager.default.fileExists(atPath: file.path) {
-            existing = try Data(contentsOf: file)
-        } else {
-            existing = nil
-        }
+        // A settings file kept elsewhere through a link stays a link: its target is written,
+        // and the backup sits beside the target, so every link to it shares one backup.
+        let path = try Self.resolvedPath(target.file.path)
+        var info = stat()
+        let exists = stat(path, &info) == 0
+        let existing = exists ? try Data(contentsOf: URL(fileURLWithPath: path)) : nil
         guard let merged = try HookConfigMerger.merged(existing, hooks: target.hooks, command: command) else {
             return false
         }
+        // It may hold tokens: a new file is the owner's alone; an old one keeps its mode.
+        let mode = exists ? info.st_mode & 0o7777 : 0o600
         if let existing {
-            let backup = target.file.path + Self.backupSuffix
+            let backup = path + Self.backupSuffix
             if !FileManager.default.fileExists(atPath: backup) {
-                // It may hold tokens: only the owner may read it.
-                guard FileManager.default.createFile(
-                    atPath: backup, contents: existing, attributes: [.posixPermissions: 0o600])
-                else { throw CocoaError(.fileWriteUnknown) }
+                try Self.writeNew(existing, at: backup, mode: mode)
             }
         }
-        let permissions = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.posixPermissions]
-        try merged.write(to: file, options: .atomic)
-        // The atomic rename gives the file default permissions; keep the owner's.
-        if let permissions {
-            try? FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: file.path)
-        }
+        try Self.replace(path, with: merged, mode: mode)
         return true
+    }
+
+    /// The path with every link resolved; a dangling link throws, so it is never replaced.
+    private static func resolvedPath(_ path: String) throws -> String {
+        let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        var info = stat()
+        if lstat(resolved, &info) == 0, (info.st_mode & S_IFMT) == S_IFLNK {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        return resolved
+    }
+
+    /// Writes a file that must not exist yet, created with `mode` from the start.
+    private static func writeNew(_ data: Data, at path: String, mode: mode_t) throws {
+        let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        var ok = fchmod(fd, mode) == 0 && writeAll(fd, data) && fsync(fd) == 0
+        ok = close(fd) == 0 && ok
+        guard ok else {
+            unlink(path)
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    /// Replaces the file atomically. The new contents are never readable with other
+    /// permissions than `mode`, not even for a moment.
+    private static func replace(_ path: String, with data: Data, mode: mode_t) throws {
+        let folder = (path as NSString).deletingLastPathComponent
+        let name = (path as NSString).lastPathComponent
+        let temporary = (folder as NSString).appendingPathComponent(".\(name).symbiodock-\(UUID().uuidString)")
+        try writeNew(data, at: temporary, mode: mode)
+        guard rename(temporary, path) == 0 else {
+            unlink(temporary)
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    private static func writeAll(_ fd: Int32, _ data: Data) -> Bool {
+        data.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return true }
+            var offset = 0
+            while offset < raw.count {
+                let written = write(fd, base + offset, raw.count - offset)
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    return false
+                }
+                offset += written
+            }
+            return true
+        }
     }
 }
