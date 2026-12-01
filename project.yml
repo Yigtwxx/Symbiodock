@@ -34,6 +34,11 @@ targets:
         link: false
         copy:
           destination: executables
+      - target: SymbiodockBridge
+        embed: true
+        link: false
+        copy:
+          destination: executables
     info:
       path: Symbiodock/Info.plist
       properties:
@@ -81,6 +86,18 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.yigtwxx.Symbiodock.MediaRemoteAdapterTestClient
         CLANG_ENABLE_OBJC_ARC: YES
         GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+        SKIP_INSTALL: YES
+  SymbiodockBridge:
+    type: tool
+    platform: macOS
+    sources:
+      - path: SymbiodockBridge
+    dependencies:
+      - package: SymbiodockCore
+    settings:
+      base:
+        PRODUCT_NAME: symbiodock-bridge
+        PRODUCT_BUNDLE_IDENTIFIER: com.yigtwxx.Symbiodock.Bridge
         SKIP_INSTALL: YES
 schemes:
   Symbiodock:
