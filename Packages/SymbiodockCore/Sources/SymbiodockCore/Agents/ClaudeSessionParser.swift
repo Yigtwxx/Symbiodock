@@ -105,7 +105,8 @@ public enum ClaudeSessionParser {
             projectPath: record.cwd,
             activity: activity,
             since: record.statusUpdatedAt ?? fallbackSince,
-            pid: record.pid)
+            pid: record.pid,
+            toolSessionID: record.sessionID)
     }
 
     /// Where the session's transcript lies below `~/.claude`. Claude Code names the folder

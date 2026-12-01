@@ -74,6 +74,7 @@ struct ClaudeSessionParserTests {
     @Test func aBusySessionIsWorking() throws {
         let session = try #require(session(busy))
         #expect(session.id == "claudeCode:4242")
+        #expect(session.toolSessionID == "aaaa1111-bbbb-2222-cccc-333344445555")
         #expect(session.tool == .claudeCode)
         #expect(session.title == "fix-login")
         #expect(session.projectPath == "/Users/me/Projects/Demo")

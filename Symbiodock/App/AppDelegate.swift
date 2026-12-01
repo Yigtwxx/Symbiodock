@@ -11,6 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var system: SystemCoordinator?
     private let previews = FilePreviews()
     private var shelf: ShelfCoordinator?
+    /// Hook questions waiting for an answer from the island.
+    let pendingQuestions = PendingQuestions()
+    private var answerServer: AnswerServer?
     private var terminationSignalSource: DispatchSourceSignal?
     private var wingsExpiry: Task<Void, Never>?
     /// The paused sources the running `wingsExpiry` waits for.
@@ -55,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         startShelf(islandMenu: islandMenu)
+        startAnswers(islandMenu: islandMenu)
 
         #if DEBUG
         if let demo = DemoAgents.requested {
@@ -109,6 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         // Otherwise the perl helper would outlive the app until its next write.
         nowPlaying?.stop()
+        // The bridges exit with no output: the tools ask in the terminal.
+        answerServer?.stop()
+        pendingQuestions.releaseAll()
         agents?.stop()
         system?.stop()
         shelf?.stop()
@@ -200,11 +207,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let self else { return }
                 let hadWings = self.state.showsWings
                 self.state.setAgentSessions(sessions)
+                // Answered in the terminal, or the session ended: the hook stays open (spec §6).
+                self.pendingQuestions.reconcile(with: sessions)
                 // The collapsed hit rect depends on whether the wings are shown.
                 if self.state.showsWings != hadWings { self.overlayController?.refreshPointer() }
             })
         agents.start()
         self.agents = agents
+    }
+
+    /// Listens for the hook bridge's questions, and adds the hooks to Claude Code's and
+    /// Codex's settings off the main thread.
+    private func startAnswers(islandMenu: IslandMenu) {
+        #if DEBUG
+        let allowOverride = true
+        #else
+        let allowOverride = false
+        #endif
+        let path = AnswerSocket.path(environment: ProcessInfo.processInfo.environment, allowOverride: allowOverride)
+        let server = AnswerServer(path: path, pending: pendingQuestions)
+        server.start()
+        answerServer = server
+
+        guard !HookInstaller.isSkipped else { return }
+        let installer = HookInstaller()
+        Task.detached(priority: .utility) { [weak islandMenu] in
+            let outcome = installer.installAll()
+            await MainActor.run {
+                islandMenu?.setHooksWarning(outcome.unreadable)
+                // Codex asks for the new hook to be approved once; the menu says so the first time.
+                let key = "codexHooksHintShown"
+                if outcome.codexChanged, !UserDefaults.standard.bool(forKey: key) {
+                    UserDefaults.standard.set(true, forKey: key)
+                    islandMenu?.setCodexHooksHint(true)
+                }
+            }
+        }
     }
 
     /// The players are asked on the main actor: AppleScript is not thread-safe.

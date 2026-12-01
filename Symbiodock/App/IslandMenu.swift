@@ -10,6 +10,10 @@ final class IslandMenu: NSObject, NSMenuDelegate {
     let menu = NSMenu()
     private let musicAccessItem: NSMenuItem
     private let localNetworkItem: NSMenuItem
+    private let hooksWarningItem = NSMenuItem(
+        title: "Hooks: settings file unreadable", action: nil, keyEquivalent: "")
+    private let codexHooksHintItem = NSMenuItem(
+        title: "Approve Symbiodock in Codex /hooks", action: nil, keyEquivalent: "")
     private let musicAccessSeparator = NSMenuItem.separator()
     private let launchAtLoginItem: NSMenuItem
     private let returnToNotchItem: NSMenuItem
@@ -49,6 +53,11 @@ final class IslandMenu: NSObject, NSMenuDelegate {
         // "Return to notch" is greyed out by hand while the island is already there.
         menu.autoenablesItems = false
 
+        // Notes only: greyed out, nothing to click.
+        hooksWarningItem.isEnabled = false
+        menu.addItem(hooksWarningItem)
+        codexHooksHintItem.isEnabled = false
+        menu.addItem(codexHooksHintItem)
         localNetworkItem.target = self
         menu.addItem(localNetworkItem)
         musicAccessItem.target = self
@@ -85,18 +94,38 @@ final class IslandMenu: NSObject, NSMenuDelegate {
         menu.addItem(quit)
         setMusicAccessNeeded(false)
         setLocalNetworkAccessNeeded(false)
+        setHooksWarning(false)
+        setCodexHooksHint(false)
     }
 
     /// Shows the entry only while Automation consent for Music is missing.
     func setMusicAccessNeeded(_ needed: Bool) {
         musicAccessItem.isHidden = !needed
-        musicAccessSeparator.isHidden = musicAccessItem.isHidden && localNetworkItem.isHidden
+        updateNoticeSeparator()
     }
 
     /// Shows the entry only while a scan was kept back for want of the Local Network permission.
     func setLocalNetworkAccessNeeded(_ needed: Bool) {
         localNetworkItem.isHidden = !needed
-        musicAccessSeparator.isHidden = musicAccessItem.isHidden && localNetworkItem.isHidden
+        updateNoticeSeparator()
+    }
+
+    /// Shows the note while a Claude Code or Codex settings file was left untouched because
+    /// it could not be read, parsed or written.
+    func setHooksWarning(_ shown: Bool) {
+        hooksWarningItem.isHidden = !shown
+        updateNoticeSeparator()
+    }
+
+    /// Shows the one-time reminder that Codex wants a new hook approved in `/hooks`.
+    func setCodexHooksHint(_ shown: Bool) {
+        codexHooksHintItem.isHidden = !shown
+        updateNoticeSeparator()
+    }
+
+    private func updateNoticeSeparator() {
+        let notices = [hooksWarningItem, codexHooksHintItem, localNetworkItem, musicAccessItem]
+        musicAccessSeparator.isHidden = notices.allSatisfy(\.isHidden)
     }
 
     /// The checkmark reflects the system's real status each time the menu opens.

@@ -48,11 +48,14 @@ public struct AgentSession: Identifiable, Equatable, Sendable {
     public var hostAppPID: Int32?
     /// Its subagents that are still worth showing; empty for a tool that has none.
     public var subagents: [AgentSubagent]
+    /// The tool's own session id when `id` is built from something else: Claude Code's
+    /// `sessionId`, which its hooks send as `session_id`. Nil when unknown.
+    public let toolSessionID: String?
 
     public init(
         id: String, tool: AgentTool, title: String, projectPath: String?,
         activity: AgentActivity, since: Date, pid: Int32?, hostAppPID: Int32? = nil,
-        subagents: [AgentSubagent] = []
+        subagents: [AgentSubagent] = [], toolSessionID: String? = nil
     ) {
         self.id = id
         self.tool = tool
@@ -63,6 +66,7 @@ public struct AgentSession: Identifiable, Equatable, Sendable {
         self.pid = pid
         self.hostAppPID = hostAppPID
         self.subagents = subagents
+        self.toolSessionID = toolSessionID
     }
 
     /// The project folder's name, for display.
