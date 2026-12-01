@@ -42,7 +42,7 @@ agent ──hook (command)──> symbiodock-bridge ──Unix socket──> Ans
 
 ### 4.1 `symbiodock-bridge`
 
-A small command-line target bundled at `Symbiodock.app/Contents/Helpers/symbiodock-bridge`.
+A small command-line target bundled at `Symbiodock.app/Contents/MacOS/symbiodock-bridge`.
 Invoked as `symbiodock-bridge --source claude|codex`.
 
 1. Reads the hook JSON from stdin (cap 1 MB).
