@@ -1,0 +1,30 @@
+{
+  "cwd": "/Users/example/project",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "PermissionRequest",
+  "permission_mode": "default",
+  "permission_suggestions": [
+    {
+      "destination": "session",
+      "directories": [
+        "/Users/example/project"
+      ],
+      "type": "addDirectories"
+    },
+    {
+      "destination": "session",
+      "mode": "acceptEdits",
+      "type": "setMode"
+    }
+  ],
+  "prompt_id": "00000000-0000-4000-8000-000000000002",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "tool_input": {
+    "command": "touch x",
+    "description": "Create empty file named x"
+  },
+  "tool_name": "Bash",
+  "transcript_path": "/Users/example/.claude/projects/-Users-example-project/00000000-0000-4000-8000-000000000001.jsonl"
+}

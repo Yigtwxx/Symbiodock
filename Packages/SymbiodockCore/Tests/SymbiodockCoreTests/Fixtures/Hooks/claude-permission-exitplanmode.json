@@ -1,0 +1,16 @@
+{
+  "cwd": "/Users/example/project",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "PermissionRequest",
+  "permission_mode": "plan",
+  "prompt_id": "00000000-0000-4000-8000-000000000002",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "tool_input": {
+    "plan": "Create an empty file named `z` in the project root (`touch z`), then verify it exists and is 0 bytes.\n",
+    "planFilePath": "/Users/example/.claude/plans/example-plan.md"
+  },
+  "tool_name": "ExitPlanMode",
+  "transcript_path": "/Users/example/.claude/projects/-Users-example-project/00000000-0000-4000-8000-000000000001.jsonl"
+}

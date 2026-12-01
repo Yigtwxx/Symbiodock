@@ -59,7 +59,9 @@ Invoked as `symbiodock-bridge --source claude|codex`.
 Runs on every launch, off the main thread.
 
 - Claude Code, `~/.claude/settings.json`: adds command hooks for `PermissionRequest`
-  (matcher `*`), `PreToolUse` (matcher `AskUserQuestion`) and `Elicitation`.
+  (matcher `*`; it also carries `AskUserQuestion` and `ExitPlanMode`) and `Elicitation`.
+  `PreToolUse` is not used: while a `PreToolUse` hook waits, the terminal does not show the
+  question (§6).
 - Codex, `~/.codex/hooks.json`: adds a command hook for `PermissionRequest`.
 - Our entries are recognised by the bridge path; other entries are never changed or reordered.
 - Idempotent: nothing is written when our entries are already present and current. If the app
@@ -69,7 +71,8 @@ Runs on every launch, off the main thread.
 - If a file is not valid JSON, it is left untouched and the right-click menu shows a warning.
 - Codex asks the user to approve a new or changed hook once in `/hooks`. The menu shows a
   one-line hint the first time.
-- Hook `timeout`: set after the race experiment (§6), default 600 s until then.
+- Hook `timeout`: 86400 s. The terminal dialog shows at the same time, so a long wait never
+  blocks the owner (§6).
 
 ### 4.3 `AnswerServer` (app)
 
@@ -77,8 +80,11 @@ Runs on every launch, off the main thread.
   Application Support folder; each connection's peer uid (`getpeereid`) must match the user.
 - One connection = one pending question. Matched to a listed session by `session_id`
   (Claude Code) or `cwd` + process (Codex).
-- When the bridge's connection closes (tool killed the hook, e.g. answered in terminal), the
-  pending question is removed.
+- When the bridge's connection closes, the pending question is removed.
+- Answering in the terminal does **not** kill the hook (§6). So for Claude Code the app also
+  removes the question, and closes the bridge's connection without a reply, as soon as the
+  session file leaves `waiting` (already watched with FSEvents). The same happens when the
+  session disappears.
 
 ### 4.4 Core (`SymbiodockCore`, tested)
 
@@ -88,9 +94,9 @@ Runs on every launch, off the main thread.
 - `HookResponse`: builds the exact JSON each tool expects:
   - permission allow / deny (with message) / always (echoes `permission_suggestions` as
     `updatedPermissions`);
-  - `AskUserQuestion`: `permissionDecision: "allow"` + `updatedInput` = original questions +
-    `answers` keyed by question text (multi choice joined with `", "`, "Other" sends the typed
-    text);
+  - `AskUserQuestion` (arrives as `PermissionRequest`): `decision.behavior: "allow"` +
+    `updatedInput` = original questions + `answers` keyed by question text (multi choice
+    joined with `", "`, "Other" sends the typed text);
   - plan approval: `allow` + `updatedInput`;
   - elicitation: `accept` + content / `decline`.
 - `AnswerQueue`: pending questions ordered oldest first; the card shows the oldest.
@@ -105,21 +111,37 @@ Runs on every launch, off the main thread.
   back.
 - Question text is user content: never logged.
 
-## 6. To verify first (plan task 1)
+## 6. Experiment results (2026-12-01, Claude Code 2.1.333)
 
-1. While the bridge waits, does the terminal prompt also show? If the user answers in the
-   terminal, is the hook killed (socket closes)? Sets the hook timeout and whether the card
-   must follow the terminal.
-2. With Vibe Island's blocking hooks on the same events, does one decision suffice, or does
-   the tool wait for both? If both are waited for, Vibe Island's hook lines are removed from
-   `~/.claude/settings.json` and `~/.codex/hooks.json` (backup first). The Vibe Island app is
-   not deleted (owner paid for it); it may reinstall its hooks when launched.
-3. Codex `PermissionRequest` payload on codex-cli 0.168.0 matches the documented fields.
+Run in a scratch project with a probe hook, driven by `expect` in a fresh Terminal window
+(sessions started from inside a Claude Code session inherit its environment and behave
+differently; the first attempts failed for that reason).
+
+1. `PermissionRequest` (Bash, `default` mode): the terminal dialog appears at the same time as
+   the hook starts. A hook reply (`allow`) closes the dialog ("Allowed by PermissionRequest
+   hook"). Answering in the terminal applies the answer but does **not** kill the hook; it
+   keeps running until its own end or the session's exit.
+2. `AskUserQuestion` fires `PermissionRequest` even in `bypassPermissions` mode (the owner's
+   default), together with the terminal question UI. `allow` + `updatedInput`
+   (`questions` + `answers`) answers it: "Answered Claude's questions: Pick a color → Blue".
+3. `AskUserQuestion` through `PreToolUse` also works, but the terminal UI only appears after
+   the hook returns, so it is not used.
+4. `ExitPlanMode` through `PermissionRequest` `allow` + `updatedInput` (= original
+   `tool_input`): "Approved Claude's plan"; Claude continued and ran the plan.
+5. Vibe Island's user-level hooks on the same events (app not running) did not delay
+   anything. Its lines stay; the owner no longer uses it.
+6. The owner's `permissions.defaultMode` is `bypassPermissions`: ordinary permission requests
+   are rare for the owner; the questions to answer are mostly `AskUserQuestion` and plans.
+7. Not verified: Codex (it requires approving a new hook in `/hooks` first; the owner checks it
+   live), `Elicitation`, plan rejection, several questions in one `AskUserQuestion`.
+
+Captured payloads (user content replaced): `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/
+Fixtures/Hooks/`.
 
 ## 7. Testing
 
-- Core: unit tests for every request type and response shape, with payloads captured in
-  experiment 1 as fixtures.
+- Core: unit tests for every request type and response shape, with the captured payloads
+  as fixtures (Codex: a payload written from its documented schema).
 - Installer: tests on temp files (fresh, already installed, moved app, foreign entries kept,
   invalid JSON untouched).
 - Bridge: end-to-end with a test socket server (reply, no app, early close).

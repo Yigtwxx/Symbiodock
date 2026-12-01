@@ -23,7 +23,7 @@ Spec: `docs/superpowers/specs/2026-12-01-answer-from-island-design.md`.
 
 ---
 
-### Task 1: Live experiment and fixtures
+### Task 1: Live experiment and fixtures (done 2026-12-01, results in spec §6)
 
 Answers spec §6 before code depends on it. Uses a scratch project so this machine's real sessions are not affected (project-level `.claude/settings.json` applies only to sessions started in that folder).
 
@@ -32,7 +32,7 @@ Answers spec §6 before code depends on it. Uses a scratch project so this machi
 - Create: `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/Fixtures/Hooks/*.json` (captured payloads, user content replaced with neutral text)
 - Modify: `CLAUDE.md` ("Doğrulanmamış varsayımlar": results)
 
-- [ ] **Step 1: Probe hook**
+- [x] **Step 1: Probe hook**
 
 ```bash
 #!/bin/bash
@@ -43,15 +43,15 @@ cat > "$dir/$(date +%s%N)-$1.json"
 sleep "${HOOK_PROBE_SLEEP:-0}"
 ```
 
-- [ ] **Step 2: Scratch project** in the session scratchpad with `.claude/settings.json` registering the probe for `PermissionRequest` (`*`), `PreToolUse` (`AskUserQuestion`) and `Elicitation`, `timeout: 120`, env `HOOK_PROBE_SLEEP=60`.
+- [x] **Step 2: Scratch project** in the session scratchpad with `.claude/settings.json` registering the probe for `PermissionRequest` (`*`), `PreToolUse` (`AskUserQuestion`) and `Elicitation`, `timeout: 120`, env `HOOK_PROBE_SLEEP=60`.
 
-- [ ] **Step 3: Drive an interactive `claude` with `expect`** in that folder: ask it to run `touch x` (permission), to call `AskUserQuestion` with two options, and to enter plan mode and exit it. For each, record: does the terminal dialog appear while the probe sleeps? After answering in the terminal (send `1`/Enter), is the probe process killed (check `pgrep -f hook-probe` immediately)? Repeat once with Vibe Island's user-level hooks present (they are, today) and note whether the tool waits for both.
+- [x] **Step 3: Drive an interactive `claude` with `expect`** in that folder: ask it to run `touch x` (permission), to call `AskUserQuestion` with two options, and to enter plan mode and exit it. For each, record: does the terminal dialog appear while the probe sleeps? After answering in the terminal (send `1`/Enter), is the probe process killed (check `pgrep -f hook-probe` immediately)? Repeat once with Vibe Island's user-level hooks present (they are, today) and note whether the tool waits for both.
 
-- [ ] **Step 4: Codex** — capture one `PermissionRequest` payload: `.codex/hooks.json` in a trusted scratch folder. Codex requires approval in `/hooks`; if it cannot be approved non-interactively, stop and ask the owner to approve it once.
+- [x] **Step 4: Codex** — capture one `PermissionRequest` payload: `.codex/hooks.json` in a trusted scratch folder. Codex requires approval in `/hooks`; if it cannot be approved non-interactively, stop and ask the owner to approve it once.
 
-- [ ] **Step 5: Decide and record** in `CLAUDE.md` and in the spec §6: hook timeout (if the terminal dialog shows in parallel and answering there kills the hook → `timeout: 86400`; if the dialog only shows after the hook → `timeout: 600` and the card shows a countdown later), and whether Vibe Island's lines must be removed. If removal is needed, back up `~/.claude/settings.json` and `~/.codex/hooks.json` and remove only entries whose command contains `vibe-island` (owner approved; never delete the app).
+- [x] **Step 5: Decide and record** in `CLAUDE.md` and in the spec §6: hook timeout (if the terminal dialog shows in parallel and answering there kills the hook → `timeout: 86400`; if the dialog only shows after the hook → `timeout: 600` and the card shows a countdown later), and whether Vibe Island's lines must be removed. If removal is needed, back up `~/.claude/settings.json` and `~/.codex/hooks.json` and remove only entries whose command contains `vibe-island` (owner approved; never delete the app).
 
-- [ ] **Step 6: Commit** fixtures, probe and notes: `test(agents): capture hook payloads for answering from the island`.
+- [x] **Step 6: Commit** fixtures, probe and notes: `test(agents): capture hook payloads for answering from the island`.
 
 ---
 
@@ -62,6 +62,9 @@ sleep "${HOOK_PROBE_SLEEP:-0}"
 - Create: `Packages/SymbiodockCore/Sources/SymbiodockCore/Answers/HookResponse.swift`
 - Test: `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/Answers/HookQuestionTests.swift`
 - Test: `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/Answers/HookResponseTests.swift`
+- Create: `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/Fixtures/Hooks/codex-permission-bash.json` (from Codex's documented schema: `session_id, transcript_path, cwd, hook_event_name, model, turn_id, permission_mode, tool_name: "Bash", tool_input: {command, description}`)
+- Modify: `Packages/SymbiodockCore/Package.swift` (test target `resources: [.copy("Fixtures")]`; load with `Bundle.module`)
+- Existing fixtures (captured live): `claude-permission-bash.json`, `claude-permission-askuserquestion.json`, `claude-permission-exitplanmode.json`
 
 **Interfaces:**
 - Produces:
@@ -106,7 +109,7 @@ public enum HookResponse {
 ```
 
 - Rules:
-  - `hook_event_name == "PreToolUse"` + `tool_name == "AskUserQuestion"` → `.choices`.
+  - `PermissionRequest` + `tool_name == "AskUserQuestion"` → `.choices` (`PreToolUse` is not installed).
   - `PermissionRequest` + `tool_name == "ExitPlanMode"` → `.planApproval` (plan from `tool_input.plan`, empty string if absent).
   - `PermissionRequest` otherwise → `.permission`; `summary` = `tool_input.command` ?? `tool_input.file_path` ?? tool name; `canAlwaysAllow` = non-empty `permission_suggestions` (Codex: always false).
   - `Elicitation` with `mode == "form"` → `.elicitation`; `mode == "url"` → nil (not supported, terminal).
@@ -117,9 +120,9 @@ public enum HookResponse {
 ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": ["behavior": "allow"]]]
 // always allow: decision["updatedPermissions"] = raw["permission_suggestions"]
 // deny: decision = ["behavior": "deny", "message": message ?? "Denied from Symbiodock"]
-// choices (PreToolUse):
-["hookSpecificOutput": ["hookEventName": "PreToolUse", "permissionDecision": "allow",
-  "updatedInput": ["questions": raw tool_input.questions, "answers": [question: labels.joined(", ")]]]]
+// choices (PermissionRequest):
+["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": ["behavior": "allow",
+  "updatedInput": ["questions": raw tool_input.questions, "answers": [question: labels.joined(", ")]]]]]
 // plan: PermissionRequest allow + "updatedInput": raw tool_input
 // form: ["hookSpecificOutput": ["hookEventName": "Elicitation", "action": "accept", "content": form]]
 // declineForm: action "decline"
@@ -158,8 +161,8 @@ public struct BridgeEnvelope: Codable, Sendable { public let source: HookSource;
 
 public enum HookConfigMerger {
     public struct Hook: Equatable { public let event: String; public let matcher: String?; public let timeout: Int }
-    public static let claudeHooks: [Hook]   // PermissionRequest "*", PreToolUse "AskUserQuestion", Elicitation nil
-    public static let codexHooks: [Hook]    // PermissionRequest nil
+    public static let claudeHooks: [Hook]   // PermissionRequest "*", Elicitation nil; timeout 86400
+    public static let codexHooks: [Hook]    // PermissionRequest nil; timeout 86400
     /// Returns the new file bytes, or nil when nothing changes. Throws on invalid JSON.
     /// Ours = any hook whose "command" contains "symbiodock-bridge".
     public static func merged(_ existing: Data?, hooks: [Hook], command: String) throws -> Data?
@@ -167,7 +170,7 @@ public enum HookConfigMerger {
 ```
 
 - Merge rules: keep every foreign group and hook in order; remove our stale entries (other path or timeout); append ours as `{"matcher": m, "hooks": [{"type": "command", "command": command, "timeout": t}]}` (no `matcher` key when nil); keep all other top-level keys; output pretty-printed with sorted keys only if the input was empty, otherwise `JSONSerialization` `.prettyPrinted` + `.withoutEscapingSlashes`.
-- Timeout constant comes from Task 1's decision.
+- Timeout is 86400 s for every hook (spec §4.2).
 
 - [ ] **Step 1: Failing tests** — frame round trip, split buffer returns nil until complete, oversize throws. Merger: nil/empty file → creates `hooks`; already current → nil; moved app path → replaced; foreign Vibe Island entries on the same events kept and still first; unrelated top-level keys kept; invalid JSON throws.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
@@ -215,7 +218,7 @@ public enum HookConfigMerger {
 }
 ```
 
-- `AnswerServer`: creates the folder (0700), unlinks a stale socket, binds, `chmod 0600`, listens on a background queue; per connection: `getpeereid` uid check (mismatch → close), read one frame, `HookRequest.parse` (nil → close = terminal), add to `PendingQuestions`; watch the fd with a `DispatchSource` read source so EOF (hook killed, answered in terminal) removes the item.
+- `AnswerServer`: creates the folder (0700), unlinks a stale socket, binds, `chmod 0600`, listens on a background queue; per connection: `getpeereid` uid check (mismatch → close), read one frame, `HookRequest.parse` (nil → close = terminal), add to `PendingQuestions`; watch the fd with a `DispatchSource` read source so EOF removes the item. Answering in the terminal does not kill the hook: when a Claude Code session with a pending item leaves `needsInput` or disappears from `AgentSessionCoordinator`'s sessions, call `release` (closes the connection without a reply).
 - `HookInstaller.installAll()`: off main thread; command = `"\"<bundle>/Contents/MacOS/symbiodock-bridge\" --source claude"` (and `codex`); for each file: read, `merged`, if non-nil and no `*.symbiodock-backup` exists write the backup, then write atomically; on throw set `HookInstaller.warning` (shown as a disabled menu item `Hooks: settings file unreadable`). Codex: first successful install also sets a one-time menu hint `Approve Symbiodock in Codex /hooks`.
 - Debug only: `SYMBIODOCK_SKIP_HOOKS=1` skips installation.
 
