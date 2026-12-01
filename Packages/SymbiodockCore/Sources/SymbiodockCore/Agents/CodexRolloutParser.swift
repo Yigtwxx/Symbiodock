@@ -43,6 +43,16 @@ public struct CodexTurnState: Equatable, Sendable {
     }
 }
 
+/// What a search back through part of a rollout found.
+public enum CodexTurnSearch: Equatable, Sendable {
+    /// The last turn event in the part searched.
+    case found(CodexTurnState)
+    /// The whole part was read and holds no turn event.
+    case none
+    /// The budget was spent before a turn event or the start of the part was reached.
+    case exhausted
+}
+
 /// Reads `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`, one JSON object per line.
 public enum CodexRolloutParser {
     /// The first line is about 22 KB; this leaves room.
@@ -117,6 +127,49 @@ public enum CodexRolloutParser {
                 isWorking: type == "task_started", since: date, wasAborted: type == "turn_aborted")
         }
         return state
+    }
+
+    /// How far back a rollout seen for the first time is searched for its last turn event.
+    /// A turn can write far more than `tailSize` before it ends (measured 2026-12-01: 220 of
+    /// 552 turns wrote over 256 KB, the largest about 2.5 GB), so the tail alone loses the
+    /// turn's start and the thread vanished from the island while it worked.
+    public static let searchBudget = 16 * 1024 * 1024
+    /// A rollout that grew is searched again from this far before its old end, so that a
+    /// line cut by the old end is read whole. Turn event lines are well under 1 KB.
+    public static let rescanOverlap = 64 * 1024
+    private static let longestTurnLine = 64 * 1024
+
+    /// The last turn event in `range` of a rollout, walking back from the end in chunks of
+    /// `chunkSize` until one is found, the start of the range is reached or `budget` bytes
+    /// were read. Nil when a read failed. `read` returns the bytes of a range of the file.
+    public static func lastTurnState(
+        in range: Range<Int>, budget: Int = searchBudget, chunkSize: Int = tailSize,
+        read: (Range<Int>) -> Data?
+    ) -> CodexTurnSearch? {
+        var end = range.upperBound
+        var spent = 0
+        // The start of a line whose beginning lies before `end`: it is completed by the
+        // next chunk back.
+        var carry = Data()
+        while end > range.lowerBound {
+            guard spent < budget else { return .exhausted }
+            let start = max(range.lowerBound, end - min(chunkSize, budget - spent))
+            guard let chunk = read(start..<end), chunk.count == end - start else { return nil }
+            spent += chunk.count
+            var body = chunk + carry
+            carry = Data()
+            if start > range.lowerBound {
+                // The first line may begin before this chunk.
+                let newline = body.firstIndex(of: UInt8(ascii: "\n")) ?? body.endIndex
+                carry = body[..<newline]
+                body = newline < body.endIndex ? body[body.index(after: newline)...] : Data()
+                // A line this long is model output, never a turn event: stop collecting it.
+                if carry.count > longestTurnLine { carry = Data() }
+            }
+            if let state = turnState(inTail: body) { return .found(state) }
+            end = start
+        }
+        return CodexTurnSearch.none
     }
 
     /// Whether a thread in this state, whose file last changed at `modified`, is still shown.

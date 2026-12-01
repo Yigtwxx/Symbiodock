@@ -46,6 +46,22 @@ enum FileReading {
         return try? handle.read(upToCount: maxBytes)
     }
 
+    /// Calls `body` with a reader of byte ranges of the file, open for the length of the
+    /// call; the reader returns nil for a range it could not read whole.
+    static func withRanges<Result>(
+        of url: URL, _ body: ((Range<Int>) -> Data?) -> Result
+    ) -> Result? {
+        guard let handle = openRegularFile(url) else { return nil }
+        defer { try? handle.close() }
+        return body { range in
+            guard range.lowerBound >= 0,
+                  (try? handle.seek(toOffset: UInt64(range.lowerBound))) != nil,
+                  let data = try? handle.read(upToCount: range.count), data.count == range.count
+            else { return nil }
+            return data
+        }
+    }
+
     /// Opens a file for reading only if it is a regular file. The check is made on the
     /// open descriptor, so what was checked is what is read. A pipe or a device at the
     /// path would block the scan; it is opened without waiting (`O_NONBLOCK` lets the

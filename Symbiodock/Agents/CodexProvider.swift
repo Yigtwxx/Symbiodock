@@ -85,15 +85,36 @@ actor CodexProvider: AgentSessionProvider {
         }
     }
 
-    /// Parses a rollout again only if it changed; the first line never changes.
+    /// Parses a rollout again only if it changed; the first line never changes. A rollout
+    /// only grows, so a known one is searched only where it grew: a turn can write far more
+    /// than the tail between its start and its end, and its start must not be lost.
     private func entry(for url: URL, stamp: FileStamp) -> Entry {
         let known = cache[url.path]
         if let known, known.stamp == stamp { return known }
-        let meta = known?.meta
+        // The same file, grown: the old state stands unless the new part has a newer event.
+        let grown = known.flatMap { known in
+            known.stamp.created == stamp.created && known.stamp.size <= stamp.size ? known : nil
+        }
+        let meta = grown?.meta
             ?? FileReading.head(of: url, maxBytes: CodexRolloutParser.headSize)
                 .flatMap(CodexRolloutParser.meta(fromHead:))
-        let state = FileReading.tail(of: url, maxBytes: CodexRolloutParser.tailSize)
-            .flatMap(CodexRolloutParser.turnState(inTail:))
+        let from = grown.map { max(0, $0.stamp.size - CodexRolloutParser.rescanOverlap) } ?? 0
+        let search: CodexTurnSearch? = FileReading.withRanges(of: url) { read in
+            CodexRolloutParser.lastTurnState(in: from..<stamp.size, read: read)
+        } ?? nil
+        let state: CodexTurnState? =
+            switch search {
+            case .found(let state)?: state
+            case CodexTurnSearch.none?: grown?.state
+            // Without a turn event in the last `searchBudget` bytes, the file is in the
+            // middle of a turn that has written more than that: Codex writes its output
+            // only inside turns. When it began is not known; its last write stands in.
+            case .exhausted?:
+                grown?.state?.isWorking == true
+                    ? grown?.state : CodexTurnState(isWorking: true, since: stamp.modified)
+            // A failed read is not remembered: the old state stands until the next change.
+            case nil: grown?.state
+            }
         return Entry(stamp: stamp, meta: meta, state: state)
     }
 

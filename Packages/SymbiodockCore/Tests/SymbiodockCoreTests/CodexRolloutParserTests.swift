@@ -89,6 +89,113 @@ struct CodexRolloutParserTests {
         #expect(CodexRolloutParser.turnState(inTail: number) == nil)
     }
 
+    // MARK: Searching back for the last turn event
+
+    /// A reader over in-memory bytes that records what was asked.
+    private final class Reads {
+        let bytes: Data
+        var ranges: [Range<Int>] = []
+        init(_ bytes: Data) { self.bytes = bytes }
+        func read(_ range: Range<Int>) -> Data? {
+            ranges.append(range)
+            return bytes.subdata(in: range)
+        }
+        var spent: Int { ranges.reduce(0) { $0 + $1.count } }
+    }
+
+    private func output(_ count: Int) -> String {
+        "{\"timestamp\":\"2026-11-14T18:00:30Z\",\"type\":\"response_item\",\"payload\":{\"text\":\"\(String(repeating: "x", count: count))\"}}"
+    }
+
+    @Test func findsATurnStartedLongBeforeTheTail() throws {
+        // A long turn writes far more than one chunk after it starts.
+        let bytes = data(
+            [rootMeta, event("task_started", at: "2026-11-14T18:00:00Z")]
+                + (0..<40).map { _ in output(1000) })
+        let reads = Reads(bytes)
+        let found = CodexRolloutParser.lastTurnState(
+            in: 0..<bytes.count, budget: 1 << 20, chunkSize: 4096, read: reads.read)
+        guard case .found(let state) = found else {
+            Issue.record("expected a turn, got \(String(describing: found))")
+            return
+        }
+        #expect(state.isWorking)
+        #expect(reads.spent < bytes.count + 4096 * 2)
+    }
+
+    @Test func theLastEventInTheRangeWins() throws {
+        let bytes = data([
+            event("task_started", at: "2026-11-14T18:00:00Z"), output(5000),
+            event("task_complete", at: "2026-11-14T18:05:00Z"), output(5000),
+            event("task_started", at: "2026-11-14T18:06:00Z"), output(9000),
+        ])
+        let found = CodexRolloutParser.lastTurnState(
+            in: 0..<bytes.count, budget: 1 << 20, chunkSize: 1024, read: Reads(bytes).read)
+        guard case .found(let state) = found else {
+            Issue.record("expected a turn, got \(String(describing: found))")
+            return
+        }
+        #expect(state.isWorking)
+        #expect(state.since == CodexRolloutParser.timestamp("2026-11-14T18:06:00Z"))
+    }
+
+    @Test func anEventCutByAChunkEdgeIsStillFound() throws {
+        let line = event("task_complete", at: "2026-11-14T18:05:00Z")
+        let before = data([output(3000)]) + Data("\n".utf8)
+        // The event in the middle of the file, and as its last line.
+        for after in [data([line, output(3000)]), data([line]) + Data("\n".utf8)] {
+            let bytes = before + after
+            // Every edge from just before the event line to just after it.
+            for shift in -20...(line.utf8.count + 20) {
+                let edge = before.count + shift
+                let chunk = bytes.count - edge
+                guard chunk > 0 else { continue }
+                let found = CodexRolloutParser.lastTurnState(
+                    in: 0..<bytes.count, budget: 1 << 20, chunkSize: chunk, read: Reads(bytes).read)
+                guard case .found(let state) = found else {
+                    Issue.record("edge \(shift): \(String(describing: found))")
+                    return
+                }
+                #expect(!state.isWorking)
+            }
+        }
+    }
+
+    @Test func aRangeWithoutAnEventSaysSo() {
+        let bytes = data([event("task_started", at: "2026-11-14T18:00:00Z"), output(6000)])
+        let start = bytes.count - 3000
+        let found = CodexRolloutParser.lastTurnState(
+            in: start..<bytes.count, budget: 1 << 20, chunkSize: 1024, read: Reads(bytes).read)
+        #expect(found == CodexTurnSearch.none)
+    }
+
+    @Test func theSearchStopsAtItsBudget() {
+        let bytes = data([event("task_started", at: "2026-11-14T18:00:00Z")]
+            + (0..<50).map { _ in output(1000) })
+        let reads = Reads(bytes)
+        let found = CodexRolloutParser.lastTurnState(
+            in: 0..<bytes.count, budget: 8192, chunkSize: 2048, read: reads.read)
+        #expect(found == .exhausted)
+        #expect(reads.spent <= 8192)
+    }
+
+    @Test func aLineLongerThanAChunkDoesNotStallTheSearch() throws {
+        let bytes = data([event("task_complete", at: "2026-11-14T18:05:00Z"), output(20_000)])
+        let found = CodexRolloutParser.lastTurnState(
+            in: 0..<bytes.count, budget: 1 << 20, chunkSize: 1000, read: Reads(bytes).read)
+        guard case .found(let state) = found else {
+            Issue.record("expected a turn, got \(String(describing: found))")
+            return
+        }
+        #expect(!state.isWorking)
+    }
+
+    @Test func aFailedReadIsNotAnAnswer() {
+        let found = CodexRolloutParser.lastTurnState(
+            in: 0..<1000, budget: 1 << 20, chunkSize: 256, read: { _ in nil })
+        #expect(found == nil)
+    }
+
     @Test func cutLinesAndOtherLineTypesAreSkipped() throws {
         let state = try #require(
             CodexRolloutParser.turnState(
