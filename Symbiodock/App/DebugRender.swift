@@ -137,6 +137,7 @@ enum DebugRender {
         write(
             ExpandedPreview(state: unmeasured), size: CGSize(width: 640, height: 210),
             named: "expanded-system-empty", to: directory)
+        renderQuestions(to: directory)
         write(CollapsedGallery(), size: CGSize(width: 620, height: 540), named: "collapsed-faces", to: directory)
         write(WorkingAuroraGallery(), size: CGSize(width: 900, height: 700), named: "working-aurora", to: directory)
         // The goo that swallows a tile while its file changes format, over a photo becoming a
@@ -160,6 +161,28 @@ enum DebugRender {
             ExpandedPreview(state: converting, previews: previews).environment(\.frozenEngulf, .engulf(0.6)),
             size: CGSize(width: 640, height: 210), named: "expanded-files-converting", to: directory)
         exit(0)
+    }
+
+    /// The question card for each kind of hook question, asked by a listed session.
+    private static func renderQuestions(to directory: URL) {
+        let asker = AgentSession(
+            id: "claudeCode:demo", tool: .claudeCode, title: "fix-login-flow",
+            projectPath: "/Users/example/project", activity: .needsInput(prompt: nil), since: Date(),
+            pid: nil, toolSessionID: "00000000-0000-4000-8000-000000000001")
+        for (name, demos) in [
+            ("permission", ["permission"]), ("choices", ["choices"]), ("plan", ["plan"]),
+            ("form", ["form"]), ("pages", ["pages", "plan"]),
+        ] {
+            let state = IslandState()
+            state.setAgentSessions([asker])
+            state.setHovering(true)
+            state.selectTab(.agents)
+            let questions = PendingQuestions()
+            for demo in demos { DemoQuestions.apply(demo, to: questions) }
+            write(
+                ExpandedPreview(state: state, questions: questions), size: CGSize(width: 640, height: 210),
+                named: "expanded-question-\(name)", to: directory)
+        }
     }
 
     /// Hosts the view in an off-screen window and saves what it draws.
@@ -296,6 +319,7 @@ private struct PetGallery: View {
 private struct ExpandedPreview: View {
     let state: IslandState
     var previews: FilePreviews?
+    var questions: PendingQuestions?
 
     var body: some View {
         let shape = UnevenRoundedRectangle(
@@ -309,6 +333,7 @@ private struct ExpandedPreview: View {
             )
             .background(.black, in: shape)
             .clipShape(shape)
+            .environment(\.pendingQuestions, questions)
     }
 }
 

@@ -17,7 +17,22 @@ final class PendingQuestions: ObservableObject {
     private static let log = Logger(subsystem: "com.yigtwxx.Symbiodock", category: "answers")
 
     @Published private(set) var items: [Item] = []
+    /// Questions the user stepped back from to see the list; the card skips them.
+    @Published private(set) var dismissed: Set<UUID> = []
     private var connections: [UUID: AnswerConnection] = [:]
+    /// Called after a question comes or goes.
+    var onChange: () -> Void = {}
+
+    /// The question the card shows: the oldest the user has not stepped back from.
+    var current: Item? {
+        items.first { !dismissed.contains($0.id) }
+    }
+
+    /// Shows the list instead of this question's card; the question stays pending.
+    func dismissToList(_ id: UUID) {
+        guard items.contains(where: { $0.id == id }) else { return }
+        dismissed.insert(id)
+    }
 
     /// Sends the answer to the bridge, closes its connection and forgets the question. An
     /// answer the question cannot take is no decision: the tool asks in the terminal.
@@ -48,7 +63,8 @@ final class PendingQuestions: ObservableObject {
 
     /// Lets go of the questions whose sessions show they are no longer asking (spec §4.3).
     func reconcile(with sessions: [AgentSession], now: Date = Date()) {
-        let pending = items.map {
+        // Only questions with a bridge behind them; a demo question has none.
+        let pending = items.filter { connections[$0.id] != nil }.map {
             PendingRelease.Pending(
                 id: $0.id, source: $0.request.source, sessionID: $0.request.sessionID,
                 cwd: $0.request.cwd, received: $0.received)
@@ -77,14 +93,24 @@ final class PendingQuestions: ObservableObject {
         _ = remove(id)
     }
 
-    private func remove(_ id: UUID) -> AnswerConnection? {
-        guard let connection = connections.removeValue(forKey: id) else { return nil }
-        items.removeAll { $0.id == id }
+    #if DEBUG
+    /// A demo question with no bridge behind it: answering it only removes it.
+    func addDemo(_ request: HookRequest) {
+        items.append(Item(id: UUID(), request: request, received: Date()))
         logCount()
-        return connection
+    }
+    #endif
+
+    private func remove(_ id: UUID) -> AnswerConnection? {
+        guard items.contains(where: { $0.id == id }) else { return nil }
+        items.removeAll { $0.id == id }
+        dismissed.remove(id)
+        logCount()
+        return connections.removeValue(forKey: id)
     }
 
     private func logCount() {
         Self.log.notice("pending: \(self.items.count, privacy: .public)")
+        onChange()
     }
 }

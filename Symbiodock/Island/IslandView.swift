@@ -10,6 +10,8 @@ struct IslandView: View {
     let onOpenSession: (AgentSession) -> Void
     let previews: FilePreviews?
     let onFile: (FileRequest) -> Void
+    /// Hook questions the Agents tab can answer.
+    var questions: PendingQuestions?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -35,6 +37,7 @@ struct IslandView: View {
         .ignoresSafeArea()
         // Sliders report where a press must not drag the island.
         .environment(geometry)
+        .environment(\.pendingQuestions, questions)
         // A finish on the collapsed island plays its seal, then lets go: the session settles
         // and the island closes. Opening the island or a question in the meantime cancels
         // the wait, and the seal plays again from the start the next time.

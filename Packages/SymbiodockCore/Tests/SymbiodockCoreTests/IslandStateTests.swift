@@ -451,6 +451,16 @@ struct IslandStateTests {
             since: Date(timeIntervalSince1970: 0), pid: nil)
     }
 
+    @Test func aHookQuestionOpensTheAgentsTab() {
+        let state = IslandState()
+        state.setTabOrder([.media, .agents, .system, .files])
+        state.setAgentSessions([agent("a", .working)])
+        state.setNowPlaying(NowPlayingInfo(title: "T", artist: "A", isPlaying: true, sourceName: "Music"))
+        state.setAskingSessions(["a"])
+        state.setHovering(true)
+        #expect(state.selectedTab == .agents)
+    }
+
     @Test func aWorkingAgentWidensTheIsland() {
         let state = IslandState()
         #expect(!state.showsWings)

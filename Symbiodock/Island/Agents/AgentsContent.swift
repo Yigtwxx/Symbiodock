@@ -2,12 +2,15 @@ import SwiftUI
 import SymbiodockCore
 
 /// The Agents tab: the sessions one under the other, two at a time, or an idle message.
-/// A session's subagents hang below its row as branches.
+/// A session's subagents hang below its row as branches. While a hook question waits, its
+/// card takes the tab's place (`QuestionGate`).
 struct AgentsContent: View {
     let rows: [AgentRow]
     /// Height of the header band; nothing can be shown behind it.
     let topInset: CGFloat
     let onOpen: (AgentSession) -> Void
+
+    @Environment(\.pendingQuestions) private var questions
 
     /// How many sessions the viewport is sized for; the rest are reached by scrolling.
     private static let visibleRows = 2
@@ -16,6 +19,16 @@ struct AgentsContent: View {
     private static let bottomMargin: CGFloat = 6
 
     var body: some View {
+        if let questions {
+            QuestionGate(questions: questions, rows: rows, topInset: topInset, onOpen: onOpen) {
+                sessions
+            }
+        } else {
+            sessions
+        }
+    }
+
+    private var sessions: some View {
         GeometryReader { proxy in
             Group {
                 if rows.isEmpty {

@@ -28,6 +28,24 @@ struct AgentSessionBoardTests {
         }
     }
 
+    @Test func aSessionWithAHookQuestionNeedsInput() {
+        var board = AgentSessionBoard()
+        board.update([session("work", .working, since: 20), session("hooked", .idle, since: 10)])
+        board.setAsking(["hooked"])
+        #expect(board.rows.map(\.id) == ["hooked", "work"])
+        #expect(board.rows.first?.state == .needsInput(prompt: nil))
+        #expect(board.attention == .needsInput)
+        #expect(board.lead?.id == "hooked")
+        // A later scan keeps it asking, and keeps a prompt the session file read.
+        board.update([session("work", .working, since: 20), session("hooked", .needsInput(prompt: "Go?"), since: 10)])
+        #expect(board.rows.first?.state == .needsInput(prompt: "Go?"))
+        // Answered: back to what the session file says.
+        board.update([session("work", .working, since: 20), session("hooked", .working, since: 10)])
+        board.setAsking([])
+        #expect(board.attention == .none)
+        #expect(board.rows.allSatisfy { $0.state == .working })
+    }
+
     @Test func startsEmptyAndQuiet() {
         let board = AgentSessionBoard()
         #expect(board.rows.isEmpty)

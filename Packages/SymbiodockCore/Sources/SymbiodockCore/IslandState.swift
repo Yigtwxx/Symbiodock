@@ -436,6 +436,15 @@ public final class IslandState {
         if next != board { board = next }
     }
 
+    /// The sessions with a hook question waiting on the island: they ask for input, so the
+    /// island opens on `Agents` when hovered.
+    public func setAskingSessions(_ ids: Set<String>) {
+        var next = board
+        next.setAsking(ids)
+        // Assign only on change: every assignment redraws the island.
+        if next != board { board = next }
+    }
+
     /// The seal of a finished session has played: it stops leading the collapsed island.
     public func settleFinished(_ id: String) {
         var next = board

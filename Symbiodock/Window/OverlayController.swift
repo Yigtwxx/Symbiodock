@@ -24,6 +24,8 @@ final class OverlayController {
     private let onOpenSession: (AgentSession) -> Void
     private let previews: FilePreviews?
     private let onFile: (FileRequest) -> Void
+    /// Hook questions the Agents tab answers; set before `start()`.
+    var questions: PendingQuestions?
     private(set) var panel: OverlayPanel?
     private var metrics: ScreenMetrics?
     private var screenObserver: NSObjectProtocol?
@@ -203,7 +205,8 @@ final class OverlayController {
         let panel = OverlayPanel(screenFrame: metrics.frame)
         let hostingView = IslandHostingView(rootView: IslandView(
             state: state, geometry: geometry, session: session, onCommand: onCommand,
-            onVolume: onVolume, onOpenSession: onOpenSession, previews: previews, onFile: onFile))
+            onVolume: onVolume, onOpenSession: onOpenSession, previews: previews, onFile: onFile,
+            questions: questions))
         hostingView.contextMenu = contextMenu
         // A menu opened mid-drag would freeze the island where it is.
         hostingView.allowsContextMenu = { [weak self] in self?.isIdle ?? false }

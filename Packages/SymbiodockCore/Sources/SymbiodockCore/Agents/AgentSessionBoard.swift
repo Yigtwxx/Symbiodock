@@ -58,8 +58,18 @@ public struct AgentSessionBoard: Equatable, Sendable {
     /// When each active session's current turn began: its `since` on the update where it
     /// became active. A question in the middle of the turn does not move it.
     private var turnStarts: [String: Date] = [:]
+    /// Sessions with a hook question waiting on the island. They rank as needing input even
+    /// before their session file says `waiting` (Codex never does).
+    private var askingIDs: Set<String> = []
 
     public init() {}
+
+    /// Marks the sessions that have a hook question waiting on the island.
+    public mutating func setAsking(_ ids: Set<String>) {
+        guard ids != askingIDs else { return }
+        askingIDs = ids
+        rebuild(from: rows.map(\.session))
+    }
 
     /// Replaces the list. Of sessions sharing an id, the first is kept.
     public mutating func update(_ sessions: [AgentSession]) {
@@ -179,7 +189,11 @@ public struct AgentSessionBoard: Equatable, Sendable {
     }
 
     private func state(of session: AgentSession) -> AgentRowState {
-        switch session.activity {
+        if askingIDs.contains(session.id) {
+            if case .needsInput(let prompt) = session.activity { return .needsInput(prompt: prompt) }
+            return .needsInput(prompt: nil)
+        }
+        return switch session.activity {
         case .needsInput(let prompt): .needsInput(prompt: prompt)
         case .working: .working
         case .compacting: .compacting

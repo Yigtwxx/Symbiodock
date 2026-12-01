@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             previews: previews,
             onFile: { [weak self] request in self?.shelf?.handle(request) })
         wireFileDrags(overlayController)
+        overlayController.questions = pendingQuestions
         overlayController.start()
         self.overlayController = overlayController
         islandMenu.onReturnToNotch = { [weak overlayController] in overlayController?.returnToNotch() }
@@ -209,6 +210,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.state.setAgentSessions(sessions)
                 // Answered in the terminal, or the session ended: the hook stays open (spec §6).
                 self.pendingQuestions.reconcile(with: sessions)
+                self.syncAskingSessions()
                 // The collapsed hit rect depends on whether the wings are shown.
                 if self.state.showsWings != hadWings { self.overlayController?.refreshPointer() }
             })
@@ -225,6 +227,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let allowOverride = false
         #endif
         let path = AnswerSocket.path(environment: ProcessInfo.processInfo.environment, allowOverride: allowOverride)
+        pendingQuestions.onChange = { [weak self] in self?.syncAskingSessions() }
+        #if DEBUG
+        if let demo = DemoQuestions.requested {
+            DemoQuestions.apply(demo, to: pendingQuestions)
+        }
+        #endif
         let server = AnswerServer(path: path, pending: pendingQuestions)
         server.start()
         answerServer = server
@@ -243,6 +251,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+    }
+
+    /// A session with a hook question waiting asks for input, whatever its session file says,
+    /// so hovering opens `Agents` on the question's card.
+    private func syncAskingSessions() {
+        let hadWings = state.showsWings
+        let asking = state.board.rows.map(\.session).filter { pendingQuestions.item(for: $0) != nil }
+        state.setAskingSessions(Set(asking.map(\.id)))
+        // The collapsed hit rect depends on whether the wings are shown.
+        if state.showsWings != hadWings { overlayController?.refreshPointer() }
     }
 
     /// The players are asked on the main actor: AppleScript is not thread-safe.
