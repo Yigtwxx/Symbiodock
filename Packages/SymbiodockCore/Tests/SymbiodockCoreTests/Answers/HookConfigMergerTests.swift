@@ -135,4 +135,150 @@ struct HookConfigMergerTests {
             }
         }
     }
+
+    // MARK: - The owner's text is kept
+
+    /// Claude Code's own layout: `JSON.stringify(settings, null, 2)` plus a newline (Node output).
+    static let claudeSettings = #"""
+    {
+      "$schema": "https://json.schemastore.org/claude-code-settings.json",
+      "model": "opus",
+      "env": {
+        "MAX_THINKING_TOKENS": "31999",
+        "ratio": 1.5
+      },
+      "permissions": {
+        "allow": [
+          "Bash(git status)",
+          "Read(~/.claude/**)"
+        ],
+        "deny": [],
+        "defaultMode": "bypassPermissions"
+      },
+      "hooks": {
+        "Stop": [
+          {
+            "matcher": "",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "/opt/vibe/bridge --source claude",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "PermissionRequest": [
+          {
+            "matcher": "*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "echo \"mine\" é"
+              }
+            ]
+          }
+        ]
+      },
+      "statusLine": {
+        "type": "command",
+        "command": "~/.claude/statusline.sh",
+        "padding": 0
+      },
+      "alwaysThinkingEnabled": true
+    }
+
+    """#
+
+    private func lines(_ text: String) -> [String] {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    }
+
+    private func lines(_ data: Data) -> [String] { lines(String(decoding: data, as: UTF8.self)) }
+
+    /// Whether every original line is still there, in order: `diff` then shows additions only.
+    private func onlyAdds(_ original: [String], _ new: [String]) -> Bool {
+        var rest = new[...]
+        for line in original {
+            guard let found = rest.firstIndex(of: line) else { return false }
+            rest = rest[(found + 1)...]
+        }
+        return true
+    }
+
+    @Test func javaScriptLayoutGetsAdditionsOnly() throws {
+        let original = json(Self.claudeSettings)
+        let out = try merge(original, hooks: HookConfigMerger.claudeHooks, command: command)
+        #expect(onlyAdds(lines(Self.claudeSettings), lines(out)))
+        #expect(lines(out).count > lines(Self.claudeSettings).count)
+        let text = String(decoding: out, as: UTF8.self)
+        #expect(text.hasSuffix("}\n") && !text.hasSuffix("\n\n"))
+        let parsed = try root(out)
+        #expect(commands(try groups(parsed, "PermissionRequest")[1]) == [command])
+        #expect(try HookConfigMerger.merged(out, hooks: HookConfigMerger.claudeHooks, command: command) == nil)
+    }
+
+    @Test func missingHooksTableIsAddedWithoutChangingALine() throws {
+        // The last member is a scalar: appending would add a comma to its line.
+        let original = "{\n  \"model\": \"opus\",\n  \"alwaysThinkingEnabled\": true\n}"
+        let out = try merge(json(original), hooks: HookConfigMerger.claudeHooks, command: command)
+        #expect(onlyAdds(lines(original), lines(out)))
+        #expect(!String(decoding: out, as: UTF8.self).hasSuffix("\n"))
+        let keys = try OrderedJSON.parse(out).members?.map(\.key)
+        #expect(keys == ["hooks", "model", "alwaysThinkingEnabled"])
+    }
+
+    @Test func foundationLayoutGetsAdditionsOnly() throws {
+        let object: [String: Any] = [
+            "hooks": ["Stop": [["hooks": [["type": "command", "command": "/x/y --stop"]]]]],
+            "zeta": ["path": "/a/b"],
+        ]
+        let original = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+        let out = try merge(original, hooks: HookConfigMerger.codexHooks, command: command)
+        #expect(onlyAdds(lines(original), lines(out)))
+        #expect(String(decoding: out, as: UTF8.self).contains(#""command" : "\/Applications\/"#))
+    }
+
+    @Test func foreignKeyOrderAndNumberLiteralsAreKept() throws {
+        let existing = json(#"""
+        {"zeta": 1.0, "alpha": {"y": 1e3, "x": -0},
+         "hooks": {"Stop": [{"hooks": [{"command": "z", "type": "command", "timeout": 3.50}]}]}}
+        """#)
+        let out = try merge(existing, hooks: HookConfigMerger.claudeHooks, command: command)
+        let value = try OrderedJSON.parse(out)
+        #expect(value.members?.map(\.key) == ["zeta", "alpha", "hooks"])
+        #expect(value["zeta"] == .number("1.0"))
+        #expect(value["alpha"] == .object([.init("y", .number("1e3")), .init("x", .number("-0"))]))
+        #expect(value["hooks"]?.members?.map(\.key) == ["Stop", "PermissionRequest", "Elicitation"])
+        let stop = OrderedJSON.array([.object([.init("hooks", .array([.object([
+            .init("command", .string("z")), .init("type", .string("command")), .init("timeout", .number("3.50")),
+        ])]))])])
+        #expect(value["hooks"]?["Stop"] == stop)
+    }
+
+    @Test func ourGroupIsWrittenInClaudeCodesKeyOrder() throws {
+        let out = try OrderedJSON.parse(merge(nil, hooks: HookConfigMerger.claudeHooks, command: command))
+        guard case .array(let groups) = out["hooks"]?["PermissionRequest"], let group = groups.first else {
+            Issue.record("no group")
+            return
+        }
+        #expect(group.members?.map(\.key) == ["matcher", "hooks"])
+        guard case .array(let inner) = group["hooks"] else {
+            Issue.record("no hooks")
+            return
+        }
+        #expect(inner.first?.members?.map(\.key) == ["type", "command", "timeout"])
+    }
+
+    @Test func duplicateKeysAreNotRewritten() {
+        #expect(throws: HookConfigMerger.MergeError.invalidJSON) {
+            try HookConfigMerger.merged(
+                json(#"{"hooks": {}, "hooks": {}}"#), hooks: HookConfigMerger.claudeHooks, command: command)
+        }
+    }
+
+    @Test func newFileEndsWithNewline() throws {
+        let out = try merge(nil, hooks: HookConfigMerger.claudeHooks, command: command)
+        #expect(String(decoding: out, as: UTF8.self).hasSuffix("}\n"))
+    }
 }
