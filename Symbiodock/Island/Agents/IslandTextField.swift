@@ -10,6 +10,8 @@ struct IslandTextField: View {
     /// Names the field's no-drag rect.
     let fieldID: String
     var onSubmit: () -> Void = {}
+    /// Runs after Esc has given the keyboard back (the field is usually removed by it).
+    var onCancel: (() -> Void)? = nil
     /// No well and no border: for a field that sits inside a row.
     var isBare = false
     /// Takes the keyboard when it appears, the way a click on it would.
@@ -19,7 +21,8 @@ struct IslandTextField: View {
 
     var body: some View {
         TextFieldRepresentable(
-            text: $text, placeholder: placeholder, onSubmit: onSubmit, focusOnAppear: focusOnAppear)
+            text: $text, placeholder: placeholder, onSubmit: onSubmit, onCancel: onCancel,
+            focusOnAppear: focusOnAppear)
             // One line tall, centred in whatever height the caller gives the field.
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, isBare ? 0 : 8)
@@ -49,6 +52,7 @@ struct TextFieldRepresentable: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     let onSubmit: () -> Void
+    var onCancel: (() -> Void)?
     var focusOnAppear = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -109,6 +113,7 @@ struct TextFieldRepresentable: NSViewRepresentable {
                 return true
             case #selector(NSResponder.cancelOperation(_:)):
                 (control.window as? OverlayPanel)?.endTextInput()
+                parent.onCancel?()
                 return true
             default:
                 return false

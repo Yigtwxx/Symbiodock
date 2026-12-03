@@ -46,8 +46,10 @@ struct QuestionGate<List: View>: View {
                         let confirmation = SentAnswer(
                             id: item.id, text: AnswerSummary.text(for: answer, to: item.request.question),
                             tool: QuestionCard.askingTool(request: item.request, session: session))
+                        // Released meanwhile (terminal answered): nothing was delivered.
+                        let delivered = questions.items.contains { $0.id == item.id }
                         questions.answer(item.id, with: answer)
-                        withAnimation(.easeOut(duration: 0.18)) { sent = confirmation }
+                        if delivered { withAnimation(.easeOut(duration: 0.18)) { sent = confirmation } }
                     },
                     onTerminal: {
                         questions.release(item.id)
@@ -348,13 +350,10 @@ private struct PlanBody: View {
                     QuestionFieldRow(
                         number: 3, tone: .orange, height: 18, placeholder: "Tell Claude what to change…",
                         fieldID: "plan-note", text: $note, isSelected: true, focusOnAppear: true,
+                        onCancel: { isWritingNote = false; note = "" },
                         onSubmit: keepPlanning
                     ) {
                         SubmitButton(title: "Send ↵", color: QuestionPalette.orange, isEnabled: true, action: keepPlanning)
-                    }
-                    .onExitCommand {
-                        isWritingNote = false
-                        note = ""
                     }
                 } else {
                     QuestionRow(
