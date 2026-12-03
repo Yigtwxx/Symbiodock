@@ -13,8 +13,8 @@ Chosen mockup (exact sizes and colours): `docs/superpowers/mockups/2026-12-03-qu
 
 In:
 - New look for the permission, choices and plan bodies of `QuestionCard`.
-- Plan card: three answers (approve with auto-accept edits, approve and ask before each edit, keep
-  planning with an optional note).
+- Plan card: the terminal's three answers (auto mode or bypass permissions, manually approve edits,
+  tell Claude what to change with an optional note).
 - "Recommended" badge.
 - Short "sent" confirmation after an answer.
 
@@ -57,7 +57,7 @@ optional badge, description (10.5 pt, 42 % white, tail-truncated). Hover: row ba
 | Card | Row 1 | Row 2 | Row 3 | Other / extra |
 |---|---|---|---|---|
 | Permission | Allow — green `#30D158` | Always allow — blue `#0A84FF` | Deny — red `#FF5F57` (label `#FF7B74`) | `Always allow` row only when today's `canAlwaysAllow` |
-| Plan | Yes, auto-accept edits — green | Yes, ask before each edit — blue | No, keep planning — orange `#FF9F0A` | — |
+| Plan | Yes, and use auto mode — green (bypass sessions: Yes, bypass permissions — green) | Yes, manually approve edits — blue | Tell Claude what to change — orange `#FF9F0A` | — |
 | Choices | blue for every option | | | "Something else…" field row, blue |
 
 - Permission and plan rows: key border = tone at 60 %, key digit = tone. Labels stay white (Deny red).
@@ -89,20 +89,38 @@ The plan card offers the terminal's three choices. Hook replies (Claude Code hoo
 
 | Choice | Reply |
 |---|---|
-| Yes, auto-accept edits | `allow` + `updatedInput` (echoed `tool_input`) + `updatedPermissions: [{type: setMode, mode: acceptEdits, destination: session}]` |
-| Yes, ask before each edit | `allow` + `updatedInput` + `updatedPermissions: [{type: setMode, mode: default, destination: session}]` |
-| No, keep planning | `deny` + `message`: the typed note, or "Keep planning." when empty |
+| Yes, and use auto mode | `allow` + `updatedInput` (echoed `tool_input`) + `updatedPermissions: [{type: setMode, mode: auto, destination: session}]` |
+| Yes, bypass permissions (bypass sessions only, replaces auto mode) | the same with `mode: bypassPermissions` |
+| Yes, manually approve edits | the same with `mode: default` |
+| Tell Claude what to change | `deny` + `message`: the typed note, or "Keep planning." when empty |
 
-Clicking "No, keep planning" turns that row into a field ("Tell Claude what to change…") with an
+Clicking "Tell Claude what to change" turns that row into a field ("Tell Claude what to change…") with an
 orange `Send ↵` button; Return sends; Esc returns to the rows.
 
-`HookAnswer` gains `.approvePlan(mode:)` with `PlanMode.acceptEdits | .askEachEdit`, replacing
+`HookAnswer` gains `.approvePlan(mode:)` with `PlanMode.auto | .bypassPermissions | .askEachEdit`, replacing
 `.approvePlan`; `.deny(message:)` already covers keep planning. Core tests decode each reply.
 
-**Unverified, checked live first (plan Task 1):** which mode the session is in after each reply, and
-what the terminal offers when the session started in `bypassPermissions` (the owner's default): if
-the terminal's first choice there is a bypass option, the first row mirrors it (label and
-`mode: bypassPermissions`) instead of auto-accept. The result is recorded in this spec.
+**Checked live (2026-12-03, Claude Code 2.1.335, `expect` in a clean Terminal, a project hook
+answering `ExitPlanMode`).** The terminal's plan dialog offers:
+
+- normal session: `1. Yes, and use auto mode`, `2. Yes, manually approve edits`, `3. Tell Claude what to change`;
+- session started with bypass allowed: `1. Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this
+  session`, then the same 2 and 3 (no auto mode).
+
+The hook's reply closes the dialog, and the session's mode afterwards (the transcript's
+`permission-mode` entries) is exactly the `setMode` sent: `acceptEdits`, `default`, `auto` and
+`bypassPermissions` were each seen, in both kinds of session. `deny` + `message` keeps the session in
+`plan` and Claude receives the note as the tool result. So the card mirrors the terminal: the first
+row is auto mode, or bypass permissions when the session allows bypass (owner, 2026-12-03: "bende
+bypass permissions olduğu için yes, bypass yazıyor bunu da ekleyelim eğer kullanıcı o özelliği
+açmışsa o şekilde çıksın").
+
+Bypass is taken as allowed when any of these holds (read once when the question arrives, read only):
+the session's transcript tail (last 1 MB) has a `"permissionMode":"bypassPermissions"` entry (Claude
+Code writes the mode on every user message, so a session started with the bypass flag shows it too,
+unless it went straight into plan mode); `permissions.defaultMode` is `bypassPermissions` in `~/.claude/settings.json` or the project's
+`.claude/settings.json` / `.claude/settings.local.json`. A `permissions.disableBypassPermissionsMode`
+of `"disable"` in any of them turns it off. If none can be read, the auto mode row shows.
 
 ## 5. Sent confirmation
 

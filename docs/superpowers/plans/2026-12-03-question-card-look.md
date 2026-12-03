@@ -814,6 +814,123 @@ struct SentConfirmation: View {
 
 ---
 
+### Task 4b: Plan rows mirror the terminal; bypass row when the session allows it
+
+Added after Task 1's live check (spec §4, "Checked live"). The terminal offers `Yes, and use auto mode` (or, when the session allows bypass, `Yes, and switch to BYPASS PERMISSIONS …`), `Yes, manually approve edits`, `Tell Claude what to change`. The card's first row was "auto-accept edits"; it becomes auto mode or bypass.
+
+**Files:**
+- Create: `Packages/SymbiodockCore/Sources/SymbiodockCore/Answers/PlanBypass.swift`, test `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/Answers/PlanBypassTests.swift`
+- Modify: `Packages/SymbiodockCore/Sources/SymbiodockCore/Answers/HookResponse.swift` (`PlanMode`), `.../Tests/.../HookResponseTests.swift`
+- Create: `Symbiodock/Answers/PlanBypassProbe.swift` (reads the files; app target)
+- Modify: `Symbiodock/Answers/AnswerServer.swift` (probe on the connection queue before the main-queue add), `Symbiodock/Answers/PendingQuestions.swift` (`Item.allowsBypass`, `add(_:connection:allowsBypass:)`, `addDemo(_:allowsBypass:)`), `Symbiodock/Island/Agents/QuestionCard.swift` (`PlanBody` rows, pass the flag from `QuestionGate`), `Symbiodock/Island/Agents/SentConfirmation.swift` (summary texts), `Symbiodock/Answers/DemoQuestions.swift` + `Symbiodock/App/DebugRender.swift` (demo `plan-bypass`)
+
+**Interfaces:**
+- Produces: `PlanMode { auto, bypassPermissions, askEachEdit }` (replaces `acceptEdits`); `PlanBypass.isAllowed(transcriptTail: Data?, settings: [Data]) -> Bool`; `PendingQuestions.Item.allowsBypass: Bool`.
+
+- [ ] **Step 1: Failing core tests.**
+
+`HookResponseTests.swift`: the mode test's arguments become `[(PlanMode.auto, "auto"), (.bypassPermissions, "bypassPermissions"), (.askEachEdit, "default")]`; the mismatch test uses `.approvePlan(.auto)`.
+
+`PlanBypassTests.swift`:
+
+```swift
+import Foundation
+import Testing
+@testable import SymbiodockCore
+
+struct PlanBypassTests {
+    private func json(_ text: String) -> Data { Data(text.utf8) }
+
+    @Test func transcriptWithABypassMessageAllowsIt() {
+        let tail = json(#"{"type":"user","permissionMode":"bypassPermissions"}"# + "\n" + #"{"type":"permission-mode","permissionMode":"plan"}"#)
+        #expect(PlanBypass.isAllowed(transcriptTail: tail, settings: []))
+    }
+
+    @Test func defaultModeInSettingsAllowsIt() {
+        let settings = json(#"{"permissions":{"defaultMode":"bypassPermissions"}}"#)
+        #expect(PlanBypass.isAllowed(transcriptTail: nil, settings: [json("{}"), settings]))
+    }
+
+    @Test func disabledInAnySettingsWins() {
+        let tail = json(#"{"permissionMode":"bypassPermissions"}"#)
+        let off = json(#"{"permissions":{"disableBypassPermissionsMode":"disable"}}"#)
+        #expect(!PlanBypass.isAllowed(transcriptTail: tail, settings: [off]))
+    }
+
+    @Test func nothingKnownMeansNo() {
+        #expect(!PlanBypass.isAllowed(transcriptTail: nil, settings: []))
+        #expect(!PlanBypass.isAllowed(transcriptTail: json(#"{"permissionMode":"plan"}"#), settings: [json("not json")]))
+    }
+
+    @Test func spacedJSONStillCounts() {
+        let tail = json(#"{"permissionMode": "bypassPermissions"}"#)
+        #expect(PlanBypass.isAllowed(transcriptTail: tail, settings: []))
+    }
+}
+```
+
+- [ ] **Step 2:** `swift test --package-path Packages/SymbiodockCore --filter "PlanBypass|HookResponse"` → FAIL.
+
+- [ ] **Step 3: Core.** `PlanMode`:
+
+```swift
+/// How the session continues after an approved plan; mirrors the terminal's plan choices (spec §4).
+public enum PlanMode: Sendable, Equatable {
+    case auto, bypassPermissions, askEachEdit
+
+    var permissionMode: String {
+        switch self {
+        case .auto: "auto"
+        case .bypassPermissions: "bypassPermissions"
+        case .askEachEdit: "default"
+        }
+    }
+}
+```
+
+`PlanBypass.swift`:
+
+```swift
+import Foundation
+
+/// Whether a Claude Code session allows bypass permissions, so the plan card offers it (spec §4).
+public enum PlanBypass {
+    /// The transcript bytes to read from the end.
+    public static let transcriptTailBytes = 1 << 20
+
+    public static func isAllowed(transcriptTail: Data?, settings: [Data]) -> Bool {
+        let permissions = settings.compactMap { data -> [String: Any]? in
+            guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            return object["permissions"] as? [String: Any]
+        }
+        if permissions.contains(where: { $0["disableBypassPermissionsMode"] as? String == "disable" }) { return false }
+        if permissions.contains(where: { $0["defaultMode"] as? String == "bypassPermissions" }) { return true }
+        guard let transcriptTail else { return false }
+        let text = String(decoding: transcriptTail, as: UTF8.self)
+        return text.range(of: #""permissionMode"\s*:\s*"bypassPermissions""#, options: .regularExpression) != nil
+    }
+}
+```
+
+- [ ] **Step 4: Probe (app).** `PlanBypassProbe.isAllowed(for request: HookRequest) -> Bool`, `nonisolated`, synchronous, read only:
+  - only for `.planApproval` and `request.source` Claude (else `false`);
+  - transcript: `transcript_path` string from the request's JSON `payload`; read at most `PlanBypass.transcriptTailBytes` from the end with `FileHandle` (seek to `max(0, size - n)`); missing file → nil;
+  - settings: `~/.claude/settings.json`, `<cwd>/.claude/settings.json`, `<cwd>/.claude/settings.local.json` (skip unreadable);
+  - never log contents or paths.
+  In `AnswerServer`'s `onRequest` (connection queue, before `DispatchQueue.main.async`): `let allowsBypass = PlanBypassProbe.isAllowed(for: request)` and pass it to `pending.add(request, connection: connection, allowsBypass: allowsBypass)`. `PendingQuestions.Item` gains `let allowsBypass: Bool` (default `false` in `addDemo`).
+
+- [ ] **Step 5: Card.** `QuestionGate` passes `item.allowsBypass` down to `PlanBody` (through `QuestionCard`). Rows (heights, tones unchanged):
+  1. green — bypass allowed: label `Yes, bypass permissions`, description `No further prompts this session`, answer `.approvePlan(.bypassPermissions)`; otherwise label `Yes, and use auto mode`, description `Auto mode for this session`, answer `.approvePlan(.auto)`.
+  2. blue — `Yes, manually approve edits`, description `You approve every edit`, `.approvePlan(.askEachEdit)`.
+  3. orange — `Tell Claude what to change`, description `Keep planning with a note`; the note field as today (placeholder `Tell Claude what to change…`, `Send ↵`, Esc closes).
+  `AnswerSummary`: `.auto` → `Approve, auto mode`; `.bypassPermissions` → `Approve, bypass permissions`; `.askEachEdit` → `Approve, manually approve edits`.
+
+- [ ] **Step 6: Renders.** Demo `plan-bypass` (same plan payload, `allowsBypass: true`). Render `expanded-question-{plan,plan-bypass,plan-note}.png`, look at each: row texts fit on one line at 18 pt, nothing clipped.
+
+- [ ] **Step 7:** Full core tests, app build clean. **Commit** `feat(agents): mirror the terminal's plan choices, bypass when allowed`, push.
+
+---
+
 ### Task 5: Docs and owner checklist (controller)
 
 - [ ] Update `CLAUDE.md` `Durum` (new bullet "Soru kartı A1 (2026-12-03)": what was verified offscreen and live, what was not) and the Faz 13 roadmap note; append the checklist below to this file; commit `docs: record the question card look`; push; stop and hand the checklist to the owner.
@@ -823,8 +940,8 @@ struct SentConfirmation: View {
 1. A real permission: green `Allow`, blue `Always allow`, red `Deny`; each works from the island.
 2. `AskUserQuestion` with a recommended option: green `Recommended` badge; the answer reaches Claude.
 3. Single and multi choice, `Something else…` typed, two pages with the dots and `Next ↵` / `Submit ↵`.
-4. Plan: `Yes, auto-accept edits` → status line shows the mode recorded in spec §4.
-5. Plan: `Yes, ask before each edit` → edits ask again.
-6. Plan: `No, keep planning` with a note → Claude keeps planning and uses the note; Esc in the note field returns to the rows.
+4. Plan in a bypass session (yours): first row `Yes, bypass permissions` → status line shows bypass permissions on. In a session without bypass: `Yes, and use auto mode` → auto mode on.
+5. Plan: `Yes, manually approve edits` → edits ask again.
+6. Plan: `Tell Claude what to change` with a note → Claude keeps planning and uses the note; Esc in the note field returns to the rows.
 7. After each answer the green "Sent" check shows briefly, then the list or the next question.
 8. At 1× the text is readable and nothing is clipped at the bottom of the island.
