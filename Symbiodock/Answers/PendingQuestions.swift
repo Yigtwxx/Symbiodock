@@ -34,6 +34,16 @@ final class PendingQuestions: ObservableObject {
         dismissed.insert(id)
     }
 
+    /// Brings a question's card back after the user stepped back from it.
+    func undismiss(_ id: UUID) {
+        dismissed.remove(id)
+    }
+
+    /// Brings every card back; the next time the island opens it shows the question again.
+    func undismissAll() {
+        if !dismissed.isEmpty { dismissed = [] }
+    }
+
     /// Sends the answer to the bridge, closes its connection and forgets the question. An
     /// answer the question cannot take is no decision: the tool asks in the terminal.
     func answer(_ id: UUID, with answer: HookAnswer) {
@@ -58,6 +68,15 @@ final class PendingQuestions: ObservableObject {
         items.first {
             PendingRelease.matches(
                 session, source: $0.request.source, sessionID: $0.request.sessionID, cwd: $0.request.cwd)
+        }
+    }
+
+    /// The listed session that asked this question: the inverse of `item(for:)`.
+    func session(for item: Item, in sessions: [AgentSession]) -> AgentSession? {
+        sessions.first {
+            PendingRelease.matches(
+                $0, source: item.request.source, sessionID: item.request.sessionID,
+                cwd: item.request.cwd)
         }
     }
 
@@ -86,6 +105,7 @@ final class PendingQuestions: ObservableObject {
         items.append(item)
         connections[item.id] = connection
         logCount()
+        onChange()
     }
 
     /// The bridge went away (the tool ended the hook, or the session quit).
@@ -98,6 +118,7 @@ final class PendingQuestions: ObservableObject {
     func addDemo(_ request: HookRequest) {
         items.append(Item(id: UUID(), request: request, received: Date()))
         logCount()
+        onChange()
     }
     #endif
 
@@ -106,11 +127,12 @@ final class PendingQuestions: ObservableObject {
         items.removeAll { $0.id == id }
         dismissed.remove(id)
         logCount()
-        return connections.removeValue(forKey: id)
+        let connection = connections.removeValue(forKey: id)
+        onChange()
+        return connection
     }
 
     private func logCount() {
         Self.log.notice("pending: \(self.items.count, privacy: .public)")
-        onChange()
     }
 }

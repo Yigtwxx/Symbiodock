@@ -214,6 +214,8 @@ final class OverlayController {
         hostingView.sizingOptions = []
         acceptFileDrops(on: hostingView)
         panel.contentView = hostingView
+        // The island may close once the pointer is away and no field is being edited.
+        panel.onTextInputEnded = { [weak self] in self?.refreshPointer() }
         panel.setFrame(metrics.frame, display: true)
         panel.orderFrontRegardless()
         self.panel = panel
@@ -251,6 +253,7 @@ final class OverlayController {
         hoverTask = nil
         state.setFileDragHovering(false)
         state.setHovering(false)
+        questions?.undismissAll()
         pointerInside = false
         tracker?.setSupplementalPolling(false)
     }
@@ -365,6 +368,12 @@ final class OverlayController {
         hoverTask = Task { [weak self] in
             try? await Task.sleep(for: inside ? HoverTiming.enterDelay : HoverTiming.exitDelay)
             guard !Task.isCancelled, let self else { return }
+            // Typed text would be lost with the card: stay open while a field edits. Editing
+            // ending re-checks the pointer (`onTextInputEnded`).
+            if !inside, self.panel?.isEditingText == true {
+                self.pointerInside = true
+                return
+            }
             // A press that may become a drag must not have the island open under it;
             // the pointer is re-checked when the button comes up.
             if inside, self.pressLocation != nil {
@@ -385,6 +394,8 @@ final class OverlayController {
             }
             // Resting on a bubble opens the island on the bubble's tab.
             self.state.setHovering(inside, opening: tab)
+            // A question the user stepped back from shows its card again next time.
+            if !inside { self.questions?.undismissAll() }
             // The hit rect depends on the phase; re-check. This only schedules new work
             // when the pointer really crossed the (now different) rect edge.
             self.pointerMoved(toGlobal: NSEvent.mouseLocation)

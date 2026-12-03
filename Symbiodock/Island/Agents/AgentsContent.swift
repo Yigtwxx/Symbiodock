@@ -110,15 +110,30 @@ private struct AgentRowView: View {
     let now: Date
     let onOpen: (AgentSession) -> Void
 
+    @Environment(\.pendingQuestions) private var questions
+
+    /// The question this session asked that the user stepped back from, if any.
+    private var dismissedQuestion: PendingQuestions.Item? {
+        guard let questions, let item = questions.item(for: row.session),
+              questions.dismissed.contains(item.id) else { return nil }
+        return item
+    }
+
     var body: some View {
-        if row.session.hostAppPID != nil {
+        if row.session.hostAppPID != nil || dismissedQuestion != nil {
             Button {
-                onOpen(row.session)
+                // A waiting question comes back to its card instead of leaving the island.
+                if let item = dismissedQuestion {
+                    questions?.undismiss(item.id)
+                } else {
+                    onOpen(row.session)
+                }
             } label: {
                 block
             }
             .buttonStyle(RowButtonStyle())
-            .accessibilityHint("Brings its app to the front")
+            .accessibilityHint(
+                dismissedQuestion != nil ? "Shows its question" : "Brings its app to the front")
         } else {
             block
         }

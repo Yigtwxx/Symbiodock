@@ -25,15 +25,12 @@ struct QuestionGate<List: View>: View {
 
     var body: some View {
         if let item = questions.current {
-            let session = rows.first {
-                PendingRelease.matches(
-                    $0.session, source: item.request.source, sessionID: item.request.sessionID,
-                    cwd: item.request.cwd)
-            }?.session
+            let session = questions.session(for: item, in: rows.map(\.session))
+            let reachable = questions.items.filter { !questions.dismissed.contains($0.id) }
             QuestionCard(
                 request: item.request, session: session,
-                position: (questions.items.firstIndex { $0.id == item.id } ?? 0) + 1,
-                count: questions.items.count,
+                position: (reachable.firstIndex { $0.id == item.id } ?? 0) + 1,
+                count: reachable.count,
                 onAnswer: { questions.answer(item.id, with: $0) },
                 onTerminal: {
                     questions.release(item.id)
@@ -182,7 +179,8 @@ private struct ChoicesBody: View {
     let onAnswer: (HookAnswer) -> Void
 
     @State private var page = 0
-    @State private var picks: [Set<String>]
+    /// Picked option indices per page.
+    @State private var picks: [Set<Int>]
     @State private var others: [String]
 
     init(questions: [ChoiceQuestion], onAnswer: @escaping (HookAnswer) -> Void) {
@@ -197,7 +195,8 @@ private struct ChoicesBody: View {
 
     /// The page's answer: the picked labels in the options' order, then the typed text.
     private func values(_ index: Int) -> [String] {
-        let picked = questions[index].options.map(\.label).filter { picks[index].contains($0) }
+        let options = questions[index].options
+        let picked = options.indices.filter { picks[index].contains($0) }.map { options[$0].label }
         let other = others[index].trimmingCharacters(in: .whitespacesAndNewlines)
         return other.isEmpty ? picked : picked + [other]
     }
@@ -218,11 +217,11 @@ private struct ChoicesBody: View {
                 if questions.count > 1 { dots }
             }
             HStack(spacing: 6) {
-                ForEach(question.options, id: \.label) { option in
+                ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
                     OptionButton(
-                        option: option, isPicked: picks[page].contains(option.label),
+                        option: option, isPicked: picks[page].contains(index),
                         multiSelect: question.multiSelect
-                    ) { toggle(option.label) }
+                    ) { toggle(index) }
                 }
             }
             .frame(height: 36)
@@ -268,11 +267,11 @@ private struct ChoicesBody: View {
             })
     }
 
-    private func toggle(_ label: String) {
+    private func toggle(_ index: Int) {
         if question.multiSelect {
-            if picks[page].contains(label) { picks[page].remove(label) } else { picks[page].insert(label) }
+            if picks[page].contains(index) { picks[page].remove(index) } else { picks[page].insert(index) }
         } else {
-            picks[page] = [label]
+            picks[page] = [index]
             others[page] = ""
         }
     }
@@ -350,7 +349,7 @@ private struct FormBody: View {
     }
 
     private var canSubmit: Bool {
-        fields.allSatisfy { !$0.isRequired || !(values[$0.name] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        fields.allSatisfy { !$0.isRequired || !trimmed(values[$0.name]).isEmpty }
     }
 
     var body: some View {
@@ -392,19 +391,24 @@ private struct FormBody: View {
         }
     }
 
+    private func trimmed(_ value: String?) -> String {
+        (value ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func binding(_ name: String) -> Binding<String> {
         Binding(get: { values[name] ?? "" }, set: { values[name] = $0 })
     }
 
     private func submit() {
         guard canSubmit else { return }
-        onAnswer(.form(values.filter { !$0.value.isEmpty }))
+        let sent = values.mapValues { trimmed($0) }.filter { !$0.value.isEmpty }
+        onAnswer(.form(sent))
     }
 }
 
 // MARK: - Parts
 
-private enum QuestionStyle {
+enum QuestionStyle {
     static let well = Color.white.opacity(0.08)
 }
 
@@ -504,157 +508,5 @@ private struct PressDimStyle: ButtonStyle {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-// MARK: - Text field
-
-/// A single-line field on the island. The panel takes the keyboard only while it is being
-/// edited (`OverlayPanel.beginTextInput`) and gives it back when editing ends or the field
-/// goes away. A press on it never drags the island.
-private struct IslandTextField: View {
-    @Binding var text: String
-    let placeholder: String
-    /// Names the field's no-drag rect.
-    let fieldID: String
-    var onSubmit: () -> Void = {}
-
-    @Environment(IslandGeometry.self) private var geometry: IslandGeometry?
-
-    var body: some View {
-        TextFieldRepresentable(text: $text, placeholder: placeholder, onSubmit: onSubmit)
-            // One line tall, centred in whatever height the caller gives the field.
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(QuestionStyle.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(.white.opacity(0.1), lineWidth: 1)
-            }
-            .background {
-                GeometryReader { proxy in
-                    Color.clear
-                        .onChange(of: proxy.frame(in: .global), initial: true) { _, frame in
-                            geometry?.noDragRects[fieldID] = frame
-                        }
-                }
-            }
-            .onDisappear { geometry?.noDragRects[fieldID] = nil }
-    }
-}
-
-private struct TextFieldRepresentable: NSViewRepresentable {
-    @Binding var text: String
-    let placeholder: String
-    let onSubmit: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> IslandNSTextField {
-        let field = IslandNSTextField()
-        field.isBordered = false
-        field.isBezeled = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = .systemFont(ofSize: 12)
-        field.textColor = .white
-        field.usesSingleLineMode = true
-        field.cell?.wraps = false
-        field.cell?.isScrollable = true
-        field.lineBreakMode = .byTruncatingTail
-        field.placeholderAttributedString = NSAttributedString(
-            string: placeholder,
-            attributes: [
-                .foregroundColor: NSColor.white.withAlphaComponent(0.35),
-                .font: NSFont.systemFont(ofSize: 12),
-            ])
-        field.stringValue = text
-        field.delegate = context.coordinator
-        return field
-    }
-
-    func updateNSView(_ field: IslandNSTextField, context: Context) {
-        context.coordinator.parent = self
-        if field.stringValue != text { field.stringValue = text }
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, NSTextFieldDelegate {
-        var parent: TextFieldRepresentable
-
-        init(_ parent: TextFieldRepresentable) {
-            self.parent = parent
-        }
-
-        func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSTextField else { return }
-            parent.text = field.stringValue
-        }
-
-        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-            switch selector {
-            case #selector(NSResponder.insertNewline(_:)):
-                parent.onSubmit()
-                return true
-            case #selector(NSResponder.cancelOperation(_:)):
-                (control.window as? OverlayPanel)?.endTextInput()
-                return true
-            default:
-                return false
-            }
-        }
-
-        func controlTextDidEndEditing(_ notification: Notification) {
-            guard let panel = (notification.object as? NSView)?.window as? OverlayPanel else { return }
-            // Moving to another field ends this one first; give the keyboard back only if no
-            // field is being edited once the click is over.
-            DispatchQueue.main.async {
-                if !(panel.firstResponder is NSText) { panel.endTextInput() }
-            }
-        }
-    }
-}
-
-final class IslandNSTextField: NSTextField {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    /// The app has no Edit menu to turn ⌘X, ⌘C, ⌘V, ⌘A and ⌘Z into actions; do it here.
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard currentEditor() != nil,
-              event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.shift) == .command,
-              let key = event.charactersIgnoringModifiers?.lowercased()
-        else { return super.performKeyEquivalent(with: event) }
-        let action: Selector? =
-            switch key {
-            case "x": #selector(NSText.cut(_:))
-            case "c": #selector(NSText.copy(_:))
-            case "v": #selector(NSText.paste(_:))
-            case "a": #selector(NSText.selectAll(_:))
-            case "z": event.modifierFlags.contains(.shift) ? Selector(("redo:")) : Selector(("undo:"))
-            default: nil
-            }
-        guard let action else { return super.performKeyEquivalent(with: event) }
-        return NSApp.sendAction(action, to: nil, from: self)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        (window as? OverlayPanel)?.beginTextInput()
-        super.mouseDown(with: event)
-    }
-
-    override func becomeFirstResponder() -> Bool {
-        let became = super.becomeFirstResponder()
-        // The field editor draws a black caret by default; the island is black.
-        (currentEditor() as? NSTextView)?.insertionPointColor = .white
-        return became
-    }
-
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        // The card went away (answered, or the island closed) while this field was edited.
-        if newWindow == nil, currentEditor() != nil, let panel = window as? OverlayPanel {
-            panel.endTextInput()
-        }
-        super.viewWillMove(toWindow: newWindow)
     }
 }
