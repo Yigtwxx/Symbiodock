@@ -194,8 +194,8 @@ private struct PermissionBody: View {
     }
 }
 
-/// `AskUserQuestion`: one question per page, its options as buttons (toggles when several
-/// may be picked) and an `Other…` field; `Submit` after the last page.
+/// `AskUserQuestion`: one question per page, its options as stacked rows (toggles when several
+/// may be picked), a "Something else…" field row, and `Next` / `Submit` at the bottom.
 private struct ChoicesBody: View {
     let questions: [ChoiceQuestion]
     let context: CardContext
@@ -313,13 +313,22 @@ private struct PlanBody: View {
     let context: CardContext
     let onAnswer: (HookAnswer) -> Void
 
+    /// Built once per card, not on every redraw.
+    let preview: PlanPreview
+
     @State private var isWritingNote = false
     @State private var note = ""
     #if DEBUG
     @Environment(\.questionDemoState) private var demoState
     #endif
 
-    private var preview: PlanPreview { PlanPreview(plan: plan) }
+    init(plan: String, allowsBypass: Bool, context: CardContext, onAnswer: @escaping (HookAnswer) -> Void) {
+        self.plan = plan
+        self.allowsBypass = allowsBypass
+        self.context = context
+        self.onAnswer = onAnswer
+        self.preview = PlanPreview(plan: plan)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -486,7 +495,7 @@ private struct QuestionTitle: View {
     }
 }
 
-/// The first card's top bar, kept for the plan and form bodies until they are redrawn.
+/// The first card's top bar. Used only by the form body (`FormBody`).
 private struct LegacyTopBar: View {
     let context: CardContext
 

@@ -148,7 +148,9 @@ struct QuestionRow: View {
                 Text(label)
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(labelColor)
-                    .fixedSize()
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(1)
                 if isRecommended { RecommendedBadge(onSelectedRow: isSelected) }
                 if let description, !description.isEmpty {
                     Text(description)

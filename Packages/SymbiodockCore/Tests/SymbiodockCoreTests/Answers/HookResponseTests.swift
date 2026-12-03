@@ -75,6 +75,7 @@ struct HookResponseTests {
         #expect(decision["behavior"] as? String == "allow")
         let input = try #require(decision["updatedInput"] as? [String: Any])
         #expect(input["planFilePath"] as? String == "/Users/example/.claude/plans/example-plan.md")
+        #expect((input["plan"] as? String)?.hasPrefix("Create an empty file") == true)
         let permissions = try #require(decision["updatedPermissions"] as? [[String: Any]])
         #expect(permissions.count == 1)
         #expect(permissions[0]["type"] as? String == "setMode")

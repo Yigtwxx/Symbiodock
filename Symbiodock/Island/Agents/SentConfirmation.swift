@@ -40,7 +40,9 @@ enum AnswerSummary {
         case .choices(let answers):
             if case .choices(let questions) = question {
                 let ordered = questions.compactMap { answers[$0.question] }.flatMap { $0 }
-                if !ordered.isEmpty { return ordered.joined(separator: ", ") }
+                if !ordered.isEmpty {
+                    return ordered.map { displayValue($0, in: questions) }.joined(separator: ", ")
+                }
             }
             return answers.values.flatMap { $0 }.joined(separator: ", ")
         case .approvePlan(let mode):
@@ -52,6 +54,17 @@ enum AnswerSummary {
         case .form: return "Form"
         case .declineForm: return "Declined"
         }
+    }
+
+    /// A picked option's label, shown without its "(Recommended)" suffix. Typed text matches no
+    /// label and stays as it is. Only the summary changes: the answer sent to Claude keeps `label`.
+    private static func displayValue(_ value: String, in questions: [ChoiceQuestion]) -> String {
+        for question in questions {
+            if let option = question.options.first(where: { $0.label == value }) {
+                return option.displayLabel
+            }
+        }
+        return value
     }
 }
 
