@@ -46,8 +46,9 @@ sağ kenar; yanaşık adada ekrana değmeyen kenarlar) bir dolum çizgisi olur. 
 başlar. Doluluk %80'i geçince geçişin ucu compact morunu alır. Sağ altta küçük etiket:
 `Context 64% · 128k / 200k`. Compact eşiği işareti konmaz: gerçek eşik dosyalarda yok.
 Oturum çalışırken dolu kısımdan adanın içine çok hafif bir ışık vurur, kapalı adanın
-altındaki çalışma ışığı gibi: aracın aurora renkleri 3,2 sn'de bir tur akar, ışık 2,4 sn'de
-nefes alır (gücü %60–100, erimi ~10–18 pt). Kenarda ~%25, içeride söner; üst üste binen
+altındaki çalışma ışığı gibi ama daha sakin: aracın aurora renkleri 9 sn'de bir tur akar,
+ışık 4,8 sn'de nefes alır (gücü %80–100, erimi ~12–16 pt); yan kenarda renk bütün kenar
+boyunca birden değiştiği için hızlı akış ve derin nefes yanıp sönme gibi görünüyordu. Kenarda ~%25, içeride söner; üst üste binen
 genişleyen çizgilerle çizilir (blur yok), hareket Core Animation'da. Boşta, bitmişken ve
 soru beklerken ışık yok, yalnızca çizgi (0,35 sn'de söner). Reduce Motion'da sabit.
 Sahibi: "kenarlarındaki çerçeveden içeriye doğru çok hafif ışık vursun"; sonra "sabit
@@ -75,7 +76,10 @@ değişmedikçe yeniden okunmaz. Satırlar sondan başa yürünür, `isSidechain
   cache_creation_input_tokens`.
 - **Pencere:** dosyalarda yazmıyor (2026-12-03'te bakıldı: oturum dosyası, transcript,
   ayarlar). Kural: model kimliğinde `[1m]` ya da `-1m` varsa 1M; oturum bir kez 200k'yı
-  geçtiyse o oturum için 1M (uygulama açık kaldıkça hatırlanır); yoksa 200k. Bilinen yanılgı:
+  geçtiyse o oturum için 1M; yoksa 200k. Uygulama oturumu ilk gördüğünde transcript'in
+  tamamını bir kez 4 MB'lık parçalarla tarar (200k'yı geçen ilk yanıtta durur); böylece
+  uygulama açılmadan önce 200k'yı geçip compact ile altına inen oturum da 1M sayılır
+  (2026-12-03: bu oturum 363k görmüştü, compact sonrası `196k / 200k` gösteriliyordu). Bilinen yanılgı:
   1M pencereli oturum 200k'yı geçene kadar 200k'ya göre gösterilir.
 
 Yalnızca Claude Code. Codex ve diğer araçlarda bu bilgiler yok; satırları bugünkü gibi kalır.

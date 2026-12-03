@@ -127,6 +127,16 @@ struct ContextRim: View {
     /// and renders do not draw it.
     static let glowWidths: [CGFloat] = [4, 8, 12, 16, 20, 24, 28]
     static let glowStep = 0.035
+    /// The light's motion, calmer than the working light's: on a side edge the colours
+    /// change all along it at once, so a quick flow or a deep breath reads as blinking.
+    static let flowPeriod: TimeInterval = 9
+    static let breathPeriod: TimeInterval = 4.8
+    /// The light's strength and reach over a breath: lowest at its start, highest halfway.
+    static func strength(at time: TimeInterval) -> Double { 0.8 + 0.2 * breath(at: time) }
+    static func stretch(at time: TimeInterval) -> Double { 0.85 + 0.3 * breath(at: time) }
+    private static func breath(at time: TimeInterval) -> Double {
+        0.5 - 0.5 * cos(2 * .pi * time / breathPeriod)
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.contextRimFrozenAt) private var frozenAt
@@ -159,9 +169,9 @@ struct ContextRim: View {
         } else {
             // One moment, drawn once: for renders, and still under Reduce Motion.
             let time = frozenAt ?? 0
-            let stretch = frozenAt == nil ? 1 : WorkingAurora.stretch(at: time)
-            let strength = frozenAt == nil ? WorkingAurora.stillGlow : WorkingAurora.glowOpacity(at: time)
-            let flow = WorkingAurora.flow(at: time)
+            let stretch = frozenAt == nil ? 1 : Self.stretch(at: time)
+            let strength = frozenAt == nil ? WorkingAurora.stillGlow : Self.strength(at: time)
+            let flow = (time / Self.flowPeriod).truncatingRemainder(dividingBy: 1)
             ZStack {
                 ForEach(Self.glowWidths, id: \.self) { width in
                     outline
@@ -246,12 +256,12 @@ private struct RimAurora: NSViewRepresentable {
         private var fraction = 0.0
         /// The width the slide was made for.
         private var playedWidth: CGFloat = 0
+        /// The size the bands were laid out for.
+        private var laidOut: CGSize = .zero
 
         override init(frame: NSRect) {
             super.init(frame: frame)
             wantsLayer = true
-            // The outline's coordinates run down from the top left.
-            layer?.isGeometryFlipped = true
             run.startPoint = CGPoint(x: 0, y: 0.5)
             run.endPoint = CGPoint(x: 1, y: 0.5)
             run.anchorPoint = .zero
@@ -290,7 +300,10 @@ private struct RimAurora: NSViewRepresentable {
                 for band in bands { band.strokeStart = 1 - fraction }
                 CATransaction.commit()
             }
-            if reshaped { needsLayout = true }
+            if reshaped {
+                laidOut = .zero
+                needsLayout = true
+            }
             play()
         }
 
@@ -303,14 +316,21 @@ private struct RimAurora: NSViewRepresentable {
 
         override func layout() {
             super.layout()
+            guard bounds.size != laidOut else { return }
+            laidOut = bounds.size
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             sheet.frame = bounds
             shape.frame = bounds
             run.bounds = CGRect(x: 0, y: 0, width: 2 * bounds.width, height: bounds.height)
             run.position = CGPoint(x: -bounds.width, y: 0)
+            // The outline runs down from the top left; the layers here run up from the
+            // bottom left (AppKit keeps a view's own layer unflipped), so it is turned over.
+            var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: bounds.height)
             let path = RimOutline.cgPath(
-                in: bounds, radii: radii, dockedEdges: dockedEdges, inset: ContextRim.lineWidth / 2)
+                in: CGRect(origin: .zero, size: bounds.size), radii: radii, dockedEdges: dockedEdges,
+                inset: ContextRim.lineWidth / 2
+            ).copy(using: &flip)
             for (band, width) in zip(bands, ContextRim.glowWidths) {
                 band.frame = bounds
                 band.path = path
@@ -336,7 +356,7 @@ private struct RimAurora: NSViewRepresentable {
             let slide = CABasicAnimation(keyPath: "position.x")
             slide.fromValue = -width
             slide.toValue = 0
-            slide.duration = WorkingAurora.flowPeriod
+            slide.duration = ContextRim.flowPeriod
             slide.repeatCount = .infinity
             slide.timingFunction = CAMediaTimingFunction(name: .linear)
             slide.beginTime = SharedClock.begin(in: run)
@@ -345,13 +365,13 @@ private struct RimAurora: NSViewRepresentable {
             let begin = SharedClock.begin(in: shape)
             shape.add(
                 CAKeyframeAnimation.repeating(
-                    "opacity", period: WorkingAurora.breathPeriod, begin: begin, value: WorkingAurora.glowOpacity),
+                    "opacity", period: ContextRim.breathPeriod, begin: begin, value: ContextRim.strength),
                 forKey: "breath")
             for (band, base) in zip(bands, ContextRim.glowWidths) {
                 band.add(
                     CAKeyframeAnimation.repeating(
-                        "lineWidth", period: WorkingAurora.breathPeriod, begin: SharedClock.begin(in: band),
-                        value: { Double(base) * WorkingAurora.stretch(at: $0) }),
+                        "lineWidth", period: ContextRim.breathPeriod, begin: SharedClock.begin(in: band),
+                        value: { Double(base) * ContextRim.stretch(at: $0) }),
                     forKey: "stretch")
             }
         }

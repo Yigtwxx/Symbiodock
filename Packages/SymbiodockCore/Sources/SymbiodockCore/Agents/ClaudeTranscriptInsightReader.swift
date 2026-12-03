@@ -86,8 +86,7 @@ public enum ClaudeTranscriptInsightReader {
                     activity.effort = AgentEffort(rawValue: effort)
                 }
                 if activity.contextTokens == nil, let usage = message["usage"] as? [String: Any] {
-                    activity.contextTokens = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]
-                        .reduce(0) { $0 + ((usage[$1] as? Int) ?? 0) }
+                    activity.contextTokens = tokens(inUsage: usage)
                 }
                 guard !reachedPrompt, let content = message["content"] as? [[String: Any]] else { continue }
                 for item in content.reversed() where item["type"] as? String == "tool_use" {
@@ -115,6 +114,31 @@ public enum ClaudeTranscriptInsightReader {
         activity.editedFiles = editedPaths.count
         activity.sawTurnStart = reachedPrompt
         return activity
+    }
+
+    /// Whether any reply in `data` held more than the standard context window. For a whole
+    /// transcript read in pieces: the caller feeds it whole lines (a piece cut at its last
+    /// newline). Lines that are cut off, a subagent's and Claude Code's own are skipped.
+    public static func exceedsStandardWindow(inLines data: Data) -> Bool {
+        for line in data.split(separator: UInt8(ascii: "\n"))
+        where line.range(of: assistantMarker) != nil && line.range(of: usageMarker) != nil {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  object["isSidechain"] as? Bool != true,
+                  let message = object["message"] as? [String: Any],
+                  message["model"] as? String != "<synthetic>",
+                  let usage = message["usage"] as? [String: Any]
+            else { continue }
+            if tokens(inUsage: usage) > AgentContextUse.standardWindow { return true }
+        }
+        return false
+    }
+
+    private static let usageMarker = Data("\"usage\"".utf8)
+
+    /// What a request held: its input, cached and cache-written tokens.
+    private static func tokens(inUsage usage: [String: Any]) -> Int {
+        ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]
+            .reduce(0) { $0 + ((usage[$1] as? Int) ?? 0) }
     }
 
     /// A user record that the user wrote: not a tool result, not Claude Code's own notes.

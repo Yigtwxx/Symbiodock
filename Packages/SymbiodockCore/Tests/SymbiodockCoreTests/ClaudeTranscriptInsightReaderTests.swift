@@ -130,6 +130,18 @@ struct ClaudeTranscriptInsightReaderTests {
         #expect(activity.commands == 1)
     }
 
+    @Test func aSessionOnceAboveTheStandardWindowIsFound() {
+        func lines(_ list: [String]) -> Data { Data(list.joined(separator: "\n").utf8) }
+        #expect(ClaudeTranscriptInsightReader.exceedsStandardWindow(inLines: lines([
+            prompt("go"), reply(tokens: (1, 300_000, 0)), reply(tokens: (1, 20_000, 0)),
+        ])))
+        #expect(!ClaudeTranscriptInsightReader.exceedsStandardWindow(inLines: lines([
+            prompt("go"), reply(tokens: (1, 199_000, 0)),
+            reply(tokens: (1, 300_000, 0), sidechain: true),
+            reply(model: "<synthetic>", tokens: (0, 400_000, 0)), "{\"type\":\"assistant\",\"usage\"",
+        ])))
+    }
+
     @Test func emptyTailReadsNothing() {
         #expect(read([]) == ClaudeTranscriptActivity())
     }

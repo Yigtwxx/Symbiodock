@@ -51,6 +51,7 @@ actor ClaudeCodeProvider: AgentSessionProvider {
         var compactions: [String: Compaction] = [:]
         var activities: [String: Activity] = [:]
         var exceeded: Set<String> = []
+        var searched: Set<String> = []
     }
 
     private var asked: [String: Asked] = [:]
@@ -61,6 +62,9 @@ actor ClaudeCodeProvider: AgentSessionProvider {
     /// Transcripts that once held more than the standard context window: the window is
     /// not written anywhere, so a session seen past it counts as a long one from then on.
     private var exceeded: Set<String> = []
+    /// Transcripts searched whole, once, for an earlier reply past the standard window: a
+    /// session compacted below it before the app started would otherwise show against it.
+    private var searched: Set<String> = []
 
     init(home: URL) {
         self.home = home
@@ -77,6 +81,7 @@ actor ClaudeCodeProvider: AgentSessionProvider {
             compactions.removeAll()
             activities.removeAll()
             exceeded.removeAll()
+            searched.removeAll()
             return []
         }
 
@@ -88,6 +93,7 @@ actor ClaudeCodeProvider: AgentSessionProvider {
             compactions = kept.compactions
             activities = kept.activities
             exceeded = kept.exceeded
+            searched = kept.searched
         }
         return files.compactMap { url in
             guard url.pathExtension == "json",
@@ -227,8 +233,28 @@ actor ClaudeCodeProvider: AgentSessionProvider {
         if exceeded.contains(path)
             || (activity.contextTokens ?? 0) > AgentContextUse.standardWindow {
             kept.exceeded.insert(path)
+        } else if !searched.contains(path), Self.everExceeded(url) {
+            kept.exceeded.insert(path)
         }
+        kept.searched.insert(path)
         return activity.insight(isWorking: isWorking, hasExceeded: kept.exceeded.contains(path))
+    }
+
+    /// Whether any reply in the whole transcript held more than the standard window. Read
+    /// in 4 MB pieces from the start, stopping at the first such reply; a piece is cut at
+    /// its last newline and the rest carried to the next. Runs once per transcript.
+    private static func everExceeded(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        var carried = Data()
+        while let piece = try? handle.read(upToCount: 4 << 20), !piece.isEmpty {
+            carried.append(piece)
+            guard let lastNewline = carried.lastIndex(of: UInt8(ascii: "\n")) else { continue }
+            let lines = carried[carried.startIndex..<lastNewline]
+            if ClaudeTranscriptInsightReader.exceedsStandardWindow(inLines: Data(lines)) { return true }
+            carried = Data(carried[carried.index(after: lastNewline)...])
+        }
+        return ClaudeTranscriptInsightReader.exceedsStandardWindow(inLines: carried)
     }
 
     /// Whether a busy session is compacting its conversation, read from its transcript's
