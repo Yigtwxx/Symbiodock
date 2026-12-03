@@ -115,12 +115,28 @@ struct ContextRim: View {
     let dockedEdges: Set<ScreenEdge>
 
     static let lineWidth: CGFloat = 2
+    /// The inner light's bands, as stroke widths: half of each falls inside, so it reaches
+    /// 14 pt in. Each adds `glowStep`, so the light at the rim is about 0.2 and falls off
+    /// evenly.
+    static let glowWidths: [CGFloat] = [4, 8, 12, 16, 20, 24, 28]
+    static let glowStep = 0.03
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let outline = RimOutline(radii: radii, dockedEdges: dockedEdges, inset: Self.lineWidth / 2)
         ZStack {
+            // A faint light from the filled rim into the island: bands of growing width laid
+            // over each other, so it is strongest at the rim and fades inward. The island's
+            // clip cuts off the half that would fall outside. No blur: a filter is costly
+            // and renders do not draw it. Nothing about it moves at rest.
+            ForEach(Self.glowWidths, id: \.self) { width in
+                outline
+                    .trim(from: 1 - use.fraction, to: 1)
+                    .stroke(fill, style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    .opacity(Self.glowStep)
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: use.fraction)
             outline.stroke(.white.opacity(0.09), lineWidth: Self.lineWidth)
             // The outline runs from its far end round to its near one; the fill starts at
             // the near end (at the notch: the top left) by trimming from the back.

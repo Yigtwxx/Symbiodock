@@ -45,6 +45,9 @@ sağ kenar; yanaşık adada ekrana değmeyen kenarlar) bir dolum çizgisi olur. 
 üstünde aracın pet renklerinde geçiş; doluluk kadar, yolun bir ucundan (çentikte sol üstten)
 başlar. Doluluk %80'i geçince geçişin ucu compact morunu alır. Sağ altta küçük etiket:
 `Context 64% · 128k / 200k`. Compact eşiği işareti konmaz: gerçek eşik dosyalarda yok.
+Dolu kısımdan adanın içine çok hafif bir ışık vurur: aynı renklerde, kenarda ~%20, 14 pt
+içeride sönen; üst üste binen genişleyen çizgilerle çizilir (blur yok, istirahatte hareket
+yok). Sahibi: "kenarlarındaki çerçeveden içeriye doğru çok hafif ışık vursun".
 
 **İki ve daha fazla oturum.** Başlıkta çip ve kenarda çerçeve yok. Her satır kendi model
 çipini ve efor çubuklarını durum yazısının soluna, bağlamını da metin sütununun altında ince
