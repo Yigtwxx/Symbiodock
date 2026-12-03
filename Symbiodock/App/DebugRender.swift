@@ -119,6 +119,18 @@ enum DebugRender {
             ExpandedPreview(state: branches), size: CGSize(width: 640, height: 210),
             named: "expanded-agents-branches", to: directory)
         for (name, set) in [
+            ("expanded-agents-step", "step"), ("expanded-agents-step-idle", "step-idle"),
+            ("expanded-agents-step-full", "step-full"),
+        ] {
+            let solo = IslandState()
+            DemoAgents.apply(set, to: solo)
+            solo.setHovering(true)
+            solo.selectTab(.agents)
+            write(
+                ExpandedPreview(state: solo), size: CGSize(width: 640, height: 210),
+                named: name, to: directory)
+        }
+        for (name, set) in [
             ("expanded-system", "1"), ("expanded-system-hot", "hot"),
             ("expanded-system-scanning", "scanning"), ("expanded-system-denied", "denied"),
         ] {

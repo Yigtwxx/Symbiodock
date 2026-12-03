@@ -23,6 +23,19 @@ struct ExpandedIsland: View {
     let onOpenSession: (AgentSession) -> Void
     var previews: FilePreviews?
     var onFile: (FileRequest) -> Void = { _ in }
+    /// The island's corners and the edges it rests against, for the context rim. At the
+    /// notch by default.
+    var radii = IslandCornerRadii(
+        topLeading: 0, topTrailing: 0,
+        bottomLeading: IslandLayout.expandedCornerRadius, bottomTrailing: IslandLayout.expandedCornerRadius)
+    var dockedEdges: Set<ScreenEdge> = [.top]
+
+    /// The only session on the Agents tab, while that tab shows; its model, effort and
+    /// context take the header and the rim.
+    private var soleSession: AgentSession? {
+        guard state.selectedTab == .agents, state.board.rows.count == 1 else { return nil }
+        return state.board.rows[0].session
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -51,6 +64,10 @@ struct ExpandedIsland: View {
                 }
             }
             .transition(.opacity)
+            if let session = soleSession, let context = session.insight?.context {
+                ContextRim(use: context, tool: session.tool, radii: radii, dockedEdges: dockedEdges)
+                    .transition(.opacity)
+            }
             header
         }
         .animation(.easeOut(duration: 0.15), value: state.selectedTab)
@@ -92,6 +109,9 @@ struct ExpandedIsland: View {
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.5))
                 .lineLimit(1)
+        } else if let insight = soleSession?.insight, insight.model != nil || insight.effort != nil {
+            // One session: its row already says what it does; the header says what it runs on.
+            AgentModelChips(insight: insight)
         } else if state.selectedTab == .agents,
            let text = AgentLabels.summary(
                needsInput: state.board.needsInputCount, working: state.board.workingCount) {

@@ -32,6 +32,20 @@ enum AgentPalette {
             blue: Double(hex & 0xFF) / 255)
     }
 
+    /// The colour of a step's mark and name. None is the alert amber or the compacting
+    /// purple; a subagent step takes the tool's own pet colour.
+    static func step(_ kind: AgentStepKind, tool: AgentTool) -> Color {
+        switch kind {
+        case .edit: color(hex: 0xFF8A3D)
+        case .command: color(hex: 0x5AA8FF)
+        case .search: color(hex: 0xFF7AB8)
+        case .web: color(hex: 0x5AD8E6)
+        case .agent: tint(for: tool, across: 0.2)
+        case .read: .white.opacity(0.6)
+        case .thinking, .other: .white.opacity(0.7)
+        }
+    }
+
     /// A session waits for the user. #FFD60A, amber: red read as a failure.
     static let alert = Color(red: 1.0, green: 214.0 / 255.0, blue: 10.0 / 255.0)
     /// A session has finished. #63E6A9

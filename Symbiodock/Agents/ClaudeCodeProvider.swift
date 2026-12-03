@@ -37,18 +37,30 @@ actor ClaudeCodeProvider: AgentSessionProvider {
         let mark: CompactionMark?
     }
 
+    /// What a session's transcript showed about its turn and model, as of its stamp.
+    private struct Activity {
+        let stamp: FileStamp
+        let activity: ClaudeTranscriptActivity
+    }
+
     /// What one scan read or kept; whatever belongs to sessions that are gone is dropped.
     private struct Kept {
         var asked: [String: Asked] = [:]
         var metas: [String: MetaEntry] = [:]
         var ends: [String: Ends] = [:]
         var compactions: [String: Compaction] = [:]
+        var activities: [String: Activity] = [:]
+        var exceeded: Set<String> = []
     }
 
     private var asked: [String: Asked] = [:]
     private var metas: [String: MetaEntry] = [:]
     private var ends: [String: Ends] = [:]
     private var compactions: [String: Compaction] = [:]
+    private var activities: [String: Activity] = [:]
+    /// Transcripts that once held more than the standard context window: the window is
+    /// not written anywhere, so a session seen past it counts as a long one from then on.
+    private var exceeded: Set<String> = []
 
     init(home: URL) {
         self.home = home
@@ -63,6 +75,8 @@ actor ClaudeCodeProvider: AgentSessionProvider {
             metas.removeAll()
             ends.removeAll()
             compactions.removeAll()
+            activities.removeAll()
+            exceeded.removeAll()
             return []
         }
 
@@ -72,6 +86,8 @@ actor ClaudeCodeProvider: AgentSessionProvider {
             metas = kept.metas
             ends = kept.ends
             compactions = kept.compactions
+            activities = kept.activities
+            exceeded = kept.exceeded
         }
         return files.compactMap { url in
             guard url.pathExtension == "json",
@@ -88,6 +104,7 @@ actor ClaudeCodeProvider: AgentSessionProvider {
                       fallbackSince: stamp.modified)
             else { return nil }
             session.subagents = subagents(of: record, now: context.now, remembering: &kept)
+            session.insight = insight(of: record, isWorking: session.activity == .working, remembering: &kept)
             return session
         }
     }
@@ -184,6 +201,34 @@ actor ClaudeCodeProvider: AgentSessionProvider {
             .flatMap(ClaudeTranscriptPromptReader.pendingQuestion(inTail:))
         kept[path] = Asked(stamp: stamp, question: question)
         return question
+    }
+
+    /// The session's step, model, effort and context, from its transcript's end (see
+    /// `ClaudeTranscriptInsightReader`). The transcript is read again only when its size or
+    /// modification time changed.
+    private func insight(
+        of record: ClaudeSessionRecord, isWorking: Bool, remembering kept: inout Kept
+    ) -> AgentInsight? {
+        guard let cwd = record.cwd, let sessionID = record.sessionID,
+              let path = ClaudeSessionParser.transcriptRelativePath(cwd: cwd, sessionID: sessionID)
+        else { return nil }
+        let url = home.appendingPathComponent(path)
+        guard let stamp = FileReading.stamp(of: url) else { return nil }
+        let activity: ClaudeTranscriptActivity
+        if let known = activities[path], known.stamp == stamp {
+            activity = known.activity
+        } else {
+            // A failed read is not remembered, so that it is tried again at the next scan.
+            guard let tail = FileReading.tail(of: url, maxBytes: ClaudeTranscriptInsightReader.tailSize)
+            else { return nil }
+            activity = ClaudeTranscriptInsightReader.activity(inTail: tail)
+        }
+        kept.activities[path] = Activity(stamp: stamp, activity: activity)
+        if exceeded.contains(path)
+            || (activity.contextTokens ?? 0) > AgentContextUse.standardWindow {
+            kept.exceeded.insert(path)
+        }
+        return activity.insight(isWorking: isWorking, hasExceeded: kept.exceeded.contains(path))
     }
 
     /// Whether a busy session is compacting its conversation, read from its transcript's

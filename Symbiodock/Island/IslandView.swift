@@ -229,7 +229,9 @@ struct IslandView: View {
             ExpandedIsland(
                 state: state, metrics: headerMetrics(atNotch: atNotch, frame: frame),
                 onCommand: onCommand, onVolume: onVolume, onOpenSession: onOpenSession,
-                previews: previews, onFile: onFile)
+                previews: previews, onFile: onFile,
+                radii: IslandLayout.cornerRadii(anchor: state.anchor, radius: IslandLayout.expandedCornerRadius),
+                dockedEdges: IslandLayout.dockedEdges(anchor: state.anchor))
                 .transition(.opacity)
         case .collapsed, .stretching, .detached, .settling:
             collapsedFace(atNotch: atNotch)

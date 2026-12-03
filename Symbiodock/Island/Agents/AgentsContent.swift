@@ -17,6 +17,14 @@ struct AgentsContent: View {
     private static let rowSpacing: CGFloat = 4
     /// Kept free below the list.
     private static let bottomMargin: CGFloat = 6
+    /// Kept free below the list when the context label sits there.
+    private static let labelMargin: CGFloat = 20
+
+    /// The one session's context, labelled in the corner while its rim is drawn round the
+    /// island (`ContextRim`); several sessions carry their own lines instead.
+    private var soleContext: AgentContextUse? {
+        rows.count == 1 ? rows[0].session.insight?.context : nil
+    }
 
     var body: some View {
         if let questions {
@@ -34,10 +42,20 @@ struct AgentsContent: View {
                 if rows.isEmpty {
                     idle
                 } else {
-                    list(available: proxy.size.height - Self.bottomMargin)
+                    list(available: proxy.size.height - (soleContext == nil ? Self.bottomMargin : Self.labelMargin))
                 }
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
+            .overlay(alignment: .bottomTrailing) {
+                if let soleContext {
+                    Text(AgentLabels.context(soleContext))
+                        .font(.system(size: 10, weight: .medium).monospacedDigit())
+                        .foregroundStyle(soleContext.isNearLimit ? AgentPalette.compacting : .white.opacity(0.5))
+                        .lineLimit(1)
+                        .padding(.trailing, 24)
+                        .padding(.bottom, 7)
+                }
+            }
         }
         .padding(.top, topInset)
     }
@@ -71,7 +89,7 @@ struct AgentsContent: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: Self.rowSpacing) {
                     ForEach(rows) { row in
-                        AgentRowView(row: row, now: context.date, onOpen: onOpen)
+                        AgentRowView(row: row, isSole: rows.count == 1, now: context.date, onOpen: onOpen)
                     }
                 }
                 .scrollTargetLayout()
@@ -100,13 +118,35 @@ struct AgentsContent: View {
 
 private struct AgentRowView: View {
     static let rowHeight: CGFloat = 46
+    /// What the step line, or the last turn's summary, adds to the row.
+    static let activityHeight: CGFloat = 18
+
+    /// The row alone, without its branches.
+    static func contentHeight(of row: AgentRow) -> CGFloat {
+        rowHeight + (hasActivity(row) ? activityHeight : 0)
+    }
 
     /// The row and the branches below it.
     static func height(of row: AgentRow) -> CGFloat {
-        rowHeight + AgentBranchLines.height(of: row.branches)
+        contentHeight(of: row) + AgentBranchLines.height(of: row.branches)
+    }
+
+    /// Whether a line runs under the title and origin: the step while working, what the
+    /// last turn did once it is over. A question already has the second line, and a
+    /// compaction is no step.
+    static func hasActivity(_ row: AgentRow) -> Bool {
+        guard let insight = row.session.insight else { return false }
+        switch row.state {
+        case .working: return insight.step != nil
+        case .idle, .finished: return insight.lastTurn != nil
+        case .needsInput, .compacting, .running: return false
+        }
     }
 
     let row: AgentRow
+    /// The only session in the list: its model and context are shown by the header and
+    /// the island's rim, not in the row.
+    let isSole: Bool
     let now: Date
     let onOpen: (AgentSession) -> Void
 
@@ -144,7 +184,9 @@ private struct AgentRowView: View {
         VStack(spacing: 0) {
             content
             if !row.branches.isEmpty {
-                AgentBranchLines(branches: row.branches, tool: row.session.tool, now: now)
+                AgentBranchLines(
+                    branches: row.branches, tool: row.session.tool, now: now,
+                    rowHeight: Self.contentHeight(of: row))
             }
         }
         .contentShape(Rectangle())
@@ -175,6 +217,27 @@ private struct AgentRowView: View {
         return "\(row.session.tool.displayName) · \(project)"
     }
 
+    /// The step, cross-faded when it changes; or the last turn's summary, dimmed.
+    @ViewBuilder
+    private var activity: some View {
+        if row.state == .working, let step = row.session.insight?.step {
+            ZStack(alignment: .leading) {
+                AgentStepLine(step: step, tool: row.session.tool)
+                    .id(step)
+                    .transition(.opacity)
+            }
+            .frame(height: AgentStepLine.height, alignment: .leading)
+            .animation(.easeOut(duration: 0.25), value: step)
+        } else if let turn = row.session.insight?.lastTurn,
+                  let text = AgentLabels.lastTurn(turn, now: now) {
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.45))
+                .lineLimit(1)
+                .frame(height: AgentStepLine.height)
+        }
+    }
+
     private var content: some View {
         HStack(spacing: 10) {
             AgentPet(tool: row.session.tool, state: row.state, size: 36)
@@ -188,8 +251,14 @@ private struct AgentRowView: View {
                     .foregroundStyle(.white.opacity(prompt == nil ? 0.5 : 0.75))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                if Self.hasActivity(row) {
+                    activity.padding(.top, 2)
+                }
             }
             Spacer(minLength: 8)
+            if !isSole, let insight = row.session.insight {
+                AgentModelChips(insight: insight, compact: true)
+            }
             Text(AgentLabels.status(row.state, since: row.session.since, now: now))
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(labelColor)
@@ -200,8 +269,17 @@ private struct AgentRowView: View {
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)
-        .frame(height: Self.rowHeight)
+        .frame(height: Self.contentHeight(of: row))
         .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottomLeading) {
+            if !isSole, let context = row.session.insight?.context {
+                // Under the text column: the row's padding, the pet and the spacing.
+                ContextLine(use: context, tool: row.session.tool)
+                    .padding(.leading, 10 + 36 + 10)
+                    .padding(.trailing, 10)
+                    .padding(.bottom, 3)
+            }
+        }
         .background {
             if needsInput {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -230,9 +308,9 @@ private struct AgentBranchLines: View {
     /// The parent pet's colours the dots take: its first, middle and last.
     private static let toneCount = 3
     private static let dotSize: CGFloat = 4
-    /// The pet (36 pt) sits in the 46 pt row, so its bottom is this far above the first
-    /// line; the first vertical starts that much higher to reach it.
-    private static let petGap: CGFloat = (46 - 36) / 2
+    /// The pet (36 pt) sits in the middle of its row, so its bottom is this far above the
+    /// first line; the first vertical starts that much higher to reach it.
+    private var petGap: CGFloat { (rowHeight - 36) / 2 }
     /// The trailing text ends where the row's label ends: the row's padding, the status
     /// mark and the spacing before it.
     private static let trailingInset: CGFloat = 10 + 14 + 10
@@ -244,6 +322,8 @@ private struct AgentBranchLines: View {
     let branches: [AgentBranch]
     let tool: AgentTool
     let now: Date
+    /// The height of the row above, which holds the pet.
+    let rowHeight: CGFloat
 
     var body: some View {
         let tones = AgentBranches.tones(for: branches, count: Self.toneCount)
@@ -260,16 +340,16 @@ private struct AgentBranchLines: View {
     /// through the lines' tones, so it meets each tick in the tick's own colour; it fades to
     /// the plain line where `+N more` closes the list.
     private func trunk(tones: [Int?]) -> some View {
-        let length = Self.petGap + CGFloat(branches.count - 1) * Self.lineHeight + Self.lineHeight / 2
+        let length = petGap + CGFloat(branches.count - 1) * Self.lineHeight + Self.lineHeight / 2
         let stops = zip(branches, tones).enumerated().map { index, pair in
             Gradient.Stop(
                 color: tickColor(pair.0, tone: pair.1),
-                location: (Self.petGap + (CGFloat(index) + 0.5) * Self.lineHeight) / length)
+                location: (petGap + (CGFloat(index) + 0.5) * Self.lineHeight) / length)
         }
         return Rectangle()
             .fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom))
             .frame(width: 1, height: length)
-            .offset(x: Self.connectorX - 0.5, y: -Self.petGap)
+            .offset(x: Self.connectorX - 0.5, y: -petGap)
             .accessibilityHidden(true)
     }
 
