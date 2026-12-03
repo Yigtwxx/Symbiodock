@@ -1,12 +1,13 @@
 import Foundation
 
-/// How the session continues after an approved plan; mirrors the terminal's plan choices.
+/// How the session continues after an approved plan; mirrors the terminal's plan choices (spec §4).
 public enum PlanMode: Sendable, Equatable {
-    case acceptEdits, askEachEdit
+    case auto, bypassPermissions, askEachEdit
 
     var permissionMode: String {
         switch self {
-        case .acceptEdits: "acceptEdits"
+        case .auto: "auto"
+        case .bypassPermissions: "bypassPermissions"
         case .askEachEdit: "default"
         }
     }

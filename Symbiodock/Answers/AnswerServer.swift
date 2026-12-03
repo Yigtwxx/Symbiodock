@@ -141,9 +141,13 @@ final class AnswerServer: @unchecked Sendable {
                 fd: client, queue: DispatchQueue(label: "com.yigtwxx.Symbiodock.answers.connection"))
             connection.start(
                 onRequest: { request, connection in
+                    // Probed here, not on the main queue: it reads files.
+                    let allowsBypass = PlanBypassProbe.isAllowed(for: request)
                     // Main-queue order keeps an add ahead of the same connection's close.
                     DispatchQueue.main.async {
-                        MainActor.assumeIsolated { pending.add(request, connection: connection) }
+                        MainActor.assumeIsolated {
+                            pending.add(request, connection: connection, allowsBypass: allowsBypass)
+                        }
                     }
                 },
                 onClose: { id in

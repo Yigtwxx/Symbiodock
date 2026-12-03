@@ -45,8 +45,9 @@ enum AnswerSummary {
             return answers.values.flatMap { $0 }.joined(separator: ", ")
         case .approvePlan(let mode):
             switch mode {
-            case .acceptEdits: return "Approve, auto-accept edits"
-            case .askEachEdit: return "Approve, ask before each edit"
+            case .auto: return "Approve, auto mode"
+            case .bypassPermissions: return "Approve, bypass permissions"
+            case .askEachEdit: return "Approve, manually approve edits"
             }
         case .form: return "Form"
         case .declineForm: return "Declined"

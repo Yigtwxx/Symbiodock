@@ -172,7 +172,7 @@ enum DebugRender {
         for (name, demos) in [
             ("permission", ["permission"]), ("choices", ["choices"]), ("plan", ["plan"]),
             ("form", ["form"]), ("recommended", ["recommended"]), ("pages", ["pages", "plan"]),
-            ("plan-note", ["plan"]), ("sent", ["plan"]),
+            ("plan-note", ["plan"]), ("plan-bypass", ["plan-bypass"]), ("sent", ["plan"]),
         ] {
             let state = IslandState()
             state.setAgentSessions([asker])

@@ -68,7 +68,7 @@ struct HookResponseTests {
         #expect((otherInput["answers"] as? [String: String]) == ["Pick a color": "Green please"])
     }
 
-    @Test(arguments: [(PlanMode.acceptEdits, "acceptEdits"), (PlanMode.askEachEdit, "default")])
+    @Test(arguments: [(PlanMode.auto, "auto"), (.bypassPermissions, "bypassPermissions"), (.askEachEdit, "default")])
     func approvePlanSetsTheMode(mode: PlanMode, expected: String) throws {
         let req = try request("claude-permission-exitplanmode")
         let decision = try decision(object(HookResponse.json(for: .approvePlan(mode), to: req)))
@@ -104,7 +104,7 @@ struct HookResponseTests {
         let permission = try request("claude-permission-bash")
         let plan = try request("claude-permission-exitplanmode")
         let form = try request("claude-elicitation-form")
-        #expect(HookResponse.json(for: .approvePlan(.acceptEdits), to: permission) == nil)
+        #expect(HookResponse.json(for: .approvePlan(.auto), to: permission) == nil)
         #expect(HookResponse.json(for: .choices([:]), to: permission) == nil)
         #expect(HookResponse.json(for: .form([:]), to: permission) == nil)
         #expect(HookResponse.json(for: .allow, to: form) == nil)

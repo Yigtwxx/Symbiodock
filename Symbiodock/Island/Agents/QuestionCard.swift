@@ -41,7 +41,7 @@ struct QuestionGate<List: View>: View {
                 QuestionCard(
                     request: item.request, session: session,
                     position: (reachable.firstIndex { $0.id == item.id } ?? 0) + 1,
-                    count: reachable.count,
+                    count: reachable.count, allowsBypass: item.allowsBypass,
                     onAnswer: { answer in
                         let confirmation = SentAnswer(
                             id: item.id, text: AnswerSummary.text(for: answer, to: item.request.question),
@@ -73,7 +73,7 @@ struct QuestionGate<List: View>: View {
         #if DEBUG
         .onAppear {
             if demoState == .sent {
-                sent = SentAnswer(id: UUID(), text: "Approve, auto-accept edits", tool: .claudeCode)
+                sent = SentAnswer(id: UUID(), text: "Approve, auto mode", tool: .claudeCode)
             }
         }
         #endif
@@ -95,6 +95,8 @@ struct QuestionCard: View {
     /// Where this question stands among the pending ones, from 1.
     let position: Int
     let count: Int
+    /// A plan card offers bypass permissions instead of auto mode.
+    var allowsBypass = false
     let onAnswer: (HookAnswer) -> Void
     let onTerminal: () -> Void
     let onBack: () -> Void
@@ -135,7 +137,7 @@ struct QuestionCard: View {
         case .choices(let questions):
             ChoicesBody(questions: questions, context: context, onAnswer: onAnswer)
         case .planApproval(let plan):
-            PlanBody(plan: plan, context: context, onAnswer: onAnswer)
+            PlanBody(plan: plan, allowsBypass: allowsBypass, context: context, onAnswer: onAnswer)
         case .elicitation(let server, let message, let fields):
             FormBody(server: server, message: message, fields: fields, context: context, onAnswer: onAnswer)
         }
@@ -307,6 +309,7 @@ private struct ChoicesBody: View {
 /// into a note field (spec §2, §4).
 private struct PlanBody: View {
     let plan: String
+    let allowsBypass: Bool
     let context: CardContext
     let onAnswer: (HookAnswer) -> Void
 
@@ -339,11 +342,12 @@ private struct PlanBody: View {
             .padding(.bottom, 2)
             QuestionList(overflows: false) {
                 QuestionRow(
-                    number: 1, label: "Yes, auto-accept edits", description: "Claude edits without asking",
+                    number: 1, label: allowsBypass ? "Yes, bypass permissions" : "Yes, and use auto mode",
+                    description: allowsBypass ? "No further prompts this session" : "Auto mode for this session",
                     tone: .green, height: 18
-                ) { onAnswer(.approvePlan(.acceptEdits)) }
+                ) { onAnswer(.approvePlan(allowsBypass ? .bypassPermissions : .auto)) }
                 QuestionRow(
-                    number: 2, label: "Yes, ask before each edit", description: "You approve every change",
+                    number: 2, label: "Yes, manually approve edits", description: "You approve every edit",
                     tone: .blue, height: 18
                 ) { onAnswer(.approvePlan(.askEachEdit)) }
                 if isWritingNote {
@@ -357,7 +361,7 @@ private struct PlanBody: View {
                     }
                 } else {
                     QuestionRow(
-                        number: 3, label: "No, keep planning", description: "Tell Claude what to change",
+                        number: 3, label: "Tell Claude what to change", description: "Keep planning with a note",
                         tone: .orange, height: 18
                     ) { isWritingNote = true }
                 }

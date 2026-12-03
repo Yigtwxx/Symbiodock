@@ -4,7 +4,7 @@ import SymbiodockCore
 
 /// Hook questions for looking at the question card without an agent or a socket:
 /// `open --env SYMBIODOCK_DEMO_QUESTION=permission build/Build/Products/Debug/Symbiodock.app`.
-/// The value picks the question: `permission`, `choices`, `plan`, `form`, `recommended`, or `pages` (two
+/// The value picks the question: `permission`, `choices`, `plan`, `plan-bypass`, `form`, `recommended`, or `pages` (two
 /// multi-select questions). The payloads are the captured fixtures in
 /// `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/Fixtures/Hooks/`. Answering one only
 /// removes it.
@@ -16,7 +16,7 @@ enum DemoQuestions {
 
     static func apply(_ name: String, to questions: PendingQuestions) {
         guard let request = request(name) else { return }
-        questions.addDemo(request)
+        questions.addDemo(request, allowsBypass: name == "plan-bypass")
     }
 
     static func request(_ name: String) -> HookRequest? {
@@ -26,7 +26,7 @@ enum DemoQuestions {
         case "choices": payload = choices
         case "pages": payload = pages
         case "recommended": payload = recommended
-        case "plan": payload = plan
+        case "plan", "plan-bypass": payload = plan
         case "form": payload = form
         default: return nil
         }

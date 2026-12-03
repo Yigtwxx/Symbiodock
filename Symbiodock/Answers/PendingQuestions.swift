@@ -11,6 +11,8 @@ final class PendingQuestions: ObservableObject {
         let id: UUID
         let request: HookRequest
         let received: Date
+        /// The session allows bypass permissions, so a plan card offers it (spec §4).
+        let allowsBypass: Bool
     }
 
     /// Counts only; never a question, a path or a session id.
@@ -100,8 +102,8 @@ final class PendingQuestions: ObservableObject {
 
     // MARK: - From the server
 
-    func add(_ request: HookRequest, connection: AnswerConnection) {
-        let item = Item(id: connection.id, request: request, received: Date())
+    func add(_ request: HookRequest, connection: AnswerConnection, allowsBypass: Bool) {
+        let item = Item(id: connection.id, request: request, received: Date(), allowsBypass: allowsBypass)
         items.append(item)
         connections[item.id] = connection
         logCount()
@@ -115,8 +117,8 @@ final class PendingQuestions: ObservableObject {
 
     #if DEBUG
     /// A demo question with no bridge behind it: answering it only removes it.
-    func addDemo(_ request: HookRequest) {
-        items.append(Item(id: UUID(), request: request, received: Date()))
+    func addDemo(_ request: HookRequest, allowsBypass: Bool = false) {
+        items.append(Item(id: UUID(), request: request, received: Date(), allowsBypass: allowsBypass))
         logCount()
         onChange()
     }
