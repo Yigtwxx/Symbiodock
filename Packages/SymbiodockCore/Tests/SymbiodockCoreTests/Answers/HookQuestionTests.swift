@@ -76,4 +76,23 @@ struct HookQuestionTests {
         #expect(HookRequest.parse(source: .claude, payload: Data("not json".utf8)) == nil)
         #expect(HookRequest.parse(source: .claude, payload: Data("[1]".utf8)) == nil)
     }
+
+    @Test func recommendedSuffixBecomesABadge() {
+        let marked = ChoiceQuestion.Option(label: "Redis (Recommended)", description: nil)
+        #expect(marked.isRecommended)
+        #expect(marked.displayLabel == "Redis")
+        #expect(marked.label == "Redis (Recommended)")
+        let tight = ChoiceQuestion.Option(label: "SQLite(recommended) ", description: nil)
+        #expect(tight.isRecommended)
+        #expect(tight.displayLabel == "SQLite")
+    }
+
+    @Test func recommendedOnlyCountsAsASuffix() {
+        let mid = ChoiceQuestion.Option(label: "Recommended setup", description: nil)
+        #expect(!mid.isRecommended)
+        #expect(mid.displayLabel == "Recommended setup")
+        let bare = ChoiceQuestion.Option(label: "(Recommended)", description: nil)
+        #expect(!bare.isRecommended)
+        #expect(bare.displayLabel == "(Recommended)")
+    }
 }

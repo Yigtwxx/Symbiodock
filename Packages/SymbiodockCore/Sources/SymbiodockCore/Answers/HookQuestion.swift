@@ -28,6 +28,23 @@ public struct ChoiceQuestion: Sendable, Equatable {
     }
 }
 
+extension ChoiceQuestion.Option {
+    /// Claude marks the option it suggests by ending the label with "(Recommended)".
+    public var isRecommended: Bool { strippedRecommendation != nil }
+
+    /// The label to show: without the "(Recommended)" suffix. Answers keep using `label`,
+    /// because the agent matches answers by label.
+    public var displayLabel: String { strippedRecommendation ?? label }
+
+    private var strippedRecommendation: String? {
+        guard let range = label.range(
+            of: #"\s*\(recommended\)\s*$"#, options: [.regularExpression, .caseInsensitive])
+        else { return nil }
+        let rest = label[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? nil : rest
+    }
+}
+
 public struct ElicitationField: Sendable, Equatable {
     public let name: String
     public let title: String?

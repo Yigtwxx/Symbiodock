@@ -68,13 +68,25 @@ struct HookResponseTests {
         #expect((otherInput["answers"] as? [String: String]) == ["Pick a color": "Green please"])
     }
 
-    @Test func approvePlanEchoesToolInput() throws {
+    @Test(arguments: [(PlanMode.acceptEdits, "acceptEdits"), (PlanMode.askEachEdit, "default")])
+    func approvePlanSetsTheMode(mode: PlanMode, expected: String) throws {
         let req = try request("claude-permission-exitplanmode")
-        let decision = try decision(object(HookResponse.json(for: .approvePlan, to: req)))
+        let decision = try decision(object(HookResponse.json(for: .approvePlan(mode), to: req)))
         #expect(decision["behavior"] as? String == "allow")
         let input = try #require(decision["updatedInput"] as? [String: Any])
-        #expect((input["plan"] as? String)?.hasPrefix("Create an empty file") == true)
         #expect(input["planFilePath"] as? String == "/Users/example/.claude/plans/example-plan.md")
+        let permissions = try #require(decision["updatedPermissions"] as? [[String: Any]])
+        #expect(permissions.count == 1)
+        #expect(permissions[0]["type"] as? String == "setMode")
+        #expect(permissions[0]["mode"] as? String == expected)
+        #expect(permissions[0]["destination"] as? String == "session")
+    }
+
+    @Test func keepPlanningDeniesWithTheNote() throws {
+        let req = try request("claude-permission-exitplanmode")
+        let decision = try decision(object(HookResponse.json(for: .deny(message: "Use backoff"), to: req)))
+        #expect(decision["behavior"] as? String == "deny")
+        #expect(decision["message"] as? String == "Use backoff")
     }
 
     @Test func formAcceptAndDecline() throws {
@@ -92,7 +104,7 @@ struct HookResponseTests {
         let permission = try request("claude-permission-bash")
         let plan = try request("claude-permission-exitplanmode")
         let form = try request("claude-elicitation-form")
-        #expect(HookResponse.json(for: .approvePlan, to: permission) == nil)
+        #expect(HookResponse.json(for: .approvePlan(.acceptEdits), to: permission) == nil)
         #expect(HookResponse.json(for: .choices([:]), to: permission) == nil)
         #expect(HookResponse.json(for: .form([:]), to: permission) == nil)
         #expect(HookResponse.json(for: .allow, to: form) == nil)

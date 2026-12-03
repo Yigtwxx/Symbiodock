@@ -1,10 +1,22 @@
 import Foundation
 
+/// How the session continues after an approved plan; mirrors the terminal's plan choices.
+public enum PlanMode: Sendable, Equatable {
+    case acceptEdits, askEachEdit
+
+    var permissionMode: String {
+        switch self {
+        case .acceptEdits: "acceptEdits"
+        case .askEachEdit: "default"
+        }
+    }
+}
+
 public enum HookAnswer: Sendable, Equatable {
     case allow, alwaysAllow, deny(message: String?)
     /// Question text to the selected labels, or typed "Other" text.
     case choices([String: [String]])
-    case approvePlan
+    case approvePlan(PlanMode)
     case form([String: String])
     case declineForm
 }
@@ -32,8 +44,12 @@ public enum HookResponse {
             let answers = picked.mapValues { $0.joined(separator: ", ") }
             let echoed = input["questions"] ?? questions.map { ["question": $0.question] }
             return permission(["behavior": "allow", "updatedInput": ["questions": echoed, "answers": answers]])
-        case (.planApproval, .approvePlan):
-            return permission(["behavior": "allow", "updatedInput": input])
+        case (.planApproval, .approvePlan(let mode)):
+            return permission([
+                "behavior": "allow",
+                "updatedInput": input,
+                "updatedPermissions": [["type": "setMode", "mode": mode.permissionMode, "destination": "session"]],
+            ])
         case (.elicitation, .form(let content)):
             return ["hookEventName": "Elicitation", "action": "accept", "content": content]
         case (.elicitation, .declineForm):

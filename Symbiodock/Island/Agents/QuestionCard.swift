@@ -328,7 +328,7 @@ private struct PlanBody: View {
                 .background(QuestionStyle.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                CardButton(title: "Approve", kind: .primary) { onAnswer(.approvePlan) }
+                CardButton(title: "Approve", kind: .primary) { onAnswer(.approvePlan(.acceptEdits)) }
             }
         }
     }
