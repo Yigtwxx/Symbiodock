@@ -49,7 +49,9 @@ Oturum çalışırken dolu kısımdan adanın içine çok hafif bir ışık vuru
 altındaki çalışma ışığı gibi nefes alarak ama daha sakin: 4,8 sn'de bir (gücü %80–100,
 erimi ~12–16 pt). Renkleri çizginin renkleridir ve kaymaz, böylece mor uçta ışık da mordur.
 İlk sürümde aracın aurora renkleri yatayda akıyordu: mor ucun üstünde turuncu yanıyordu ve
-yan kenar bütün boyunca birden renk değiştirdiği için yanıp sönüyor gibiydi. Kenarda ~%25, içeride söner; üst üste binen
+yan kenar bütün boyunca birden renk değiştirdiği için yanıp sönüyor gibiydi.
+Canlı taslakta (şimdiki, eski akan renkler, çizgi boyunca gezen parlaklık) sahibi: "şu anki
+kalsın". Kenarda ~%25, içeride söner; üst üste binen
 genişleyen çizgilerle çizilir (blur yok), hareket Core Animation'da. Boşta, bitmişken ve
 soru beklerken ışık yok, yalnızca çizgi (0,35 sn'de söner). Reduce Motion'da sabit.
 Sahibi: "kenarlarındaki çerçeveden içeriye doğru çok hafif ışık vursun"; sonra "sabit
