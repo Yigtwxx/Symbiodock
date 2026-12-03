@@ -357,6 +357,8 @@ private struct ExpandedPreview: View {
             .background(.black, in: shape)
             .clipShape(shape)
             .environment(\.pendingQuestions, questions)
+            // The context rim's light at the top of its breath.
+            .environment(\.contextRimFrozenAt, WorkingAurora.breathPeriod / 2)
     }
 }
 

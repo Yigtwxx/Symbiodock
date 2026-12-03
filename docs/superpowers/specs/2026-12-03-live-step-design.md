@@ -45,9 +45,13 @@ sağ kenar; yanaşık adada ekrana değmeyen kenarlar) bir dolum çizgisi olur. 
 üstünde aracın pet renklerinde geçiş; doluluk kadar, yolun bir ucundan (çentikte sol üstten)
 başlar. Doluluk %80'i geçince geçişin ucu compact morunu alır. Sağ altta küçük etiket:
 `Context 64% · 128k / 200k`. Compact eşiği işareti konmaz: gerçek eşik dosyalarda yok.
-Dolu kısımdan adanın içine çok hafif bir ışık vurur: aynı renklerde, kenarda ~%20, 14 pt
-içeride sönen; üst üste binen genişleyen çizgilerle çizilir (blur yok, istirahatte hareket
-yok). Sahibi: "kenarlarındaki çerçeveden içeriye doğru çok hafif ışık vursun".
+Oturum çalışırken dolu kısımdan adanın içine çok hafif bir ışık vurur, kapalı adanın
+altındaki çalışma ışığı gibi: aracın aurora renkleri 3,2 sn'de bir tur akar, ışık 2,4 sn'de
+nefes alır (gücü %60–100, erimi ~10–18 pt). Kenarda ~%25, içeride söner; üst üste binen
+genişleyen çizgilerle çizilir (blur yok), hareket Core Animation'da. Boşta, bitmişken ve
+soru beklerken ışık yok, yalnızca çizgi (0,35 sn'de söner). Reduce Motion'da sabit.
+Sahibi: "kenarlarındaki çerçeveden içeriye doğru çok hafif ışık vursun"; sonra "sabit
+sürekli yanmasın. Adanın altında olan kuzey ışıkları gibi yapabilir miyiz".
 
 **İki ve daha fazla oturum.** Başlıkta çip ve kenarda çerçeve yok. Her satır kendi model
 çipini ve efor çubuklarını durum yazısının soluna, bağlamını da metin sütununun altında ince

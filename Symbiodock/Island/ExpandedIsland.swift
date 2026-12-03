@@ -65,7 +65,9 @@ struct ExpandedIsland: View {
             }
             .transition(.opacity)
             if let session = soleSession, let context = session.insight?.context {
-                ContextRim(use: context, tool: session.tool, radii: radii, dockedEdges: dockedEdges)
+                ContextRim(
+                    use: context, tool: session.tool, radii: radii, dockedEdges: dockedEdges,
+                    isWorking: state.board.rows[0].state == .working)
                     .transition(.opacity)
             }
             header
