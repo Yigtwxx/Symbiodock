@@ -108,9 +108,9 @@ struct EffortBars: View {
 
 /// The open island's free rim as a meter of the context window: a faint track, filled from
 /// one end in the pet's colours as far as the window is used. Near the limit its far end
-/// takes the compaction purple. While the session works, a soft light shines from the filled
-/// rim into the island, like the working light under the collapsed island: its colours flow
-/// and it breathes (`RimAurora`, played by Core Animation). Spec:
+/// takes the compaction purple. While the session works, a soft light in the line's own
+/// colours shines from the filled rim into the island and breathes slowly (`RimAurora`,
+/// played by Core Animation). Spec:
 /// `2026-12-03-live-step-design.md`, section 2.
 struct ContextRim: View {
     let use: AgentContextUse
@@ -127,9 +127,8 @@ struct ContextRim: View {
     /// and renders do not draw it.
     static let glowWidths: [CGFloat] = [4, 8, 12, 16, 20, 24, 28]
     static let glowStep = 0.035
-    /// The light's motion, calmer than the working light's: on a side edge the colours
-    /// change all along it at once, so a quick flow or a deep breath reads as blinking.
-    static let flowPeriod: TimeInterval = 9
+    /// The light breathes, slowly and shallowly: a deep breath reads as blinking. Its
+    /// colours do not move, so that each part of it is the colour of the line beside it.
     static let breathPeriod: TimeInterval = 4.8
     /// The light's strength and reach over a breath: lowest at its start, highest halfway.
     static func strength(at time: TimeInterval) -> Double { 0.8 + 0.2 * breath(at: time) }
@@ -164,22 +163,19 @@ struct ContextRim: View {
     private func glow(_ outline: RimOutline) -> some View {
         if frozenAt == nil, !reduceMotion {
             RimAurora(
-                colors: AgentPalette.aurora(for: tool).map { NSColor($0).cgColor },
+                colors: fillColors.map { NSColor($0).cgColor },
                 radii: radii, dockedEdges: dockedEdges, fraction: use.fraction)
         } else {
             // One moment, drawn once: for renders, and still under Reduce Motion.
             let time = frozenAt ?? 0
             let stretch = frozenAt == nil ? 1 : Self.stretch(at: time)
             let strength = frozenAt == nil ? WorkingAurora.stillGlow : Self.strength(at: time)
-            let flow = (time / Self.flowPeriod).truncatingRemainder(dividingBy: 1)
             ZStack {
                 ForEach(Self.glowWidths, id: \.self) { width in
                     outline
                         .trim(from: 1 - use.fraction, to: 1)
                         .stroke(
-                            LinearGradient(
-                                colors: WorkingAuroraLight.run(AgentPalette.aurora(for: tool)),
-                                startPoint: UnitPoint(x: flow - 1, y: 0.5), endPoint: UnitPoint(x: flow + 1, y: 0.5)),
+                            fill,
                             style: StrokeStyle(lineWidth: width * stretch, lineCap: .round))
                         .opacity(Self.glowStep)
                 }
@@ -188,10 +184,15 @@ struct ContextRim: View {
         }
     }
 
-    private var fill: LinearGradient {
+    /// The line's colours, left to right across the island.
+    private var fillColors: [Color] {
         var colors = [0.0, 0.5, 1.0].map { AgentPalette.tint(for: tool, across: $0) }
         if use.isNearLimit { colors[2] = AgentPalette.compacting }
-        return LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+        return colors
+    }
+
+    private var fill: LinearGradient {
+        LinearGradient(colors: fillColors, startPoint: .leading, endPoint: .trailing)
     }
 }
 
@@ -225,10 +226,9 @@ private struct RimOutline: Shape {
     }
 }
 
-/// The live inner light. A sheet of the working light's colours, twice the island wide,
-/// slides by one width again and again (`WorkingAurora.flowPeriod`); it shows through a mask
-/// of widening bands along the filled rim, whose strength and reach breathe
-/// (`WorkingAurora.breathPeriod`). The render server plays all of it.
+/// The live inner light. The line's colours, left to right across the island, show through
+/// a mask of widening bands along the filled rim, whose strength and reach breathe
+/// (`ContextRim.breathPeriod`). The render server plays it.
 private struct RimAurora: NSViewRepresentable {
     let colors: [CGColor]
     let radii: IslandCornerRadii
@@ -254,7 +254,7 @@ private struct RimAurora: NSViewRepresentable {
         private var radii = IslandCornerRadii(topLeading: 0, topTrailing: 0, bottomLeading: 0, bottomTrailing: 0)
         private var dockedEdges: Set<ScreenEdge> = []
         private var fraction = 0.0
-        /// The width the slide was made for.
+        /// The width the breaths were made for.
         private var playedWidth: CGFloat = 0
         /// The size the bands were laid out for.
         private var laidOut: CGSize = .zero
@@ -264,7 +264,6 @@ private struct RimAurora: NSViewRepresentable {
             wantsLayer = true
             run.startPoint = CGPoint(x: 0, y: 0.5)
             run.endPoint = CGPoint(x: 1, y: 0.5)
-            run.anchorPoint = .zero
             for band in bands {
                 band.fillColor = nil
                 band.strokeColor = NSColor.white.withAlphaComponent(ContextRim.glowStep).cgColor
@@ -289,7 +288,7 @@ private struct RimAurora: NSViewRepresentable {
             self.dockedEdges = dockedEdges
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            run.colors = WorkingAuroraLight.run(colors)
+            run.colors = colors
             CATransaction.commit()
             if fraction != self.fraction {
                 self.fraction = fraction
@@ -322,8 +321,7 @@ private struct RimAurora: NSViewRepresentable {
             CATransaction.setDisableActions(true)
             sheet.frame = bounds
             shape.frame = bounds
-            run.bounds = CGRect(x: 0, y: 0, width: 2 * bounds.width, height: bounds.height)
-            run.position = CGPoint(x: -bounds.width, y: 0)
+            run.frame = bounds
             // The outline runs down from the top left; the layers here run up from the
             // bottom left (AppKit keeps a view's own layer unflipped), so it is turned over.
             var flip = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: bounds.height)
@@ -339,7 +337,7 @@ private struct RimAurora: NSViewRepresentable {
                 band.strokeEnd = 1
             }
             CATransaction.commit()
-            // A new size needs a new slide and new breaths.
+            // A new size needs new breaths.
             stop()
             play()
         }
@@ -353,15 +351,6 @@ private struct RimAurora: NSViewRepresentable {
             let width = bounds.width
             guard window != nil, width > 0, playedWidth != width else { return }
             playedWidth = width
-            let slide = CABasicAnimation(keyPath: "position.x")
-            slide.fromValue = -width
-            slide.toValue = 0
-            slide.duration = ContextRim.flowPeriod
-            slide.repeatCount = .infinity
-            slide.timingFunction = CAMediaTimingFunction(name: .linear)
-            slide.beginTime = SharedClock.begin(in: run)
-            slide.isRemovedOnCompletion = false
-            run.add(slide, forKey: "flow")
             let begin = SharedClock.begin(in: shape)
             shape.add(
                 CAKeyframeAnimation.repeating(
