@@ -39,6 +39,43 @@ public enum AgentLabels {
         }
     }
 
+    /// "Edited 3 files · ran 4 commands · 2m ago". When the counts are not whole, or the
+    /// turn did neither, its last step: "Last: Read Notes.md · 2m ago". Nil with neither.
+    public static func lastTurn(_ turn: AgentTurnSummary, now: Date) -> String? {
+        let elapsed = now.timeIntervalSince(turn.endedAt)
+        let when = elapsed < 60 ? "just now" : "\(duration(elapsed)) ago"
+        var parts: [String] = []
+        if turn.isWhole, turn.editedFiles > 0 {
+            parts.append("edited \(turn.editedFiles) \(turn.editedFiles == 1 ? "file" : "files")")
+        }
+        if turn.isWhole, turn.commands > 0 {
+            parts.append("ran \(turn.commands) \(turn.commands == 1 ? "command" : "commands")")
+        }
+        guard let first = parts.first else {
+            guard let step = turn.lastStep else { return nil }
+            let what = step.detail.isEmpty ? step.name : "\(step.name) \(step.detail)"
+            return "Last: \(what) · \(when)"
+        }
+        parts[0] = first.prefix(1).uppercased() + first.dropFirst()
+        parts.append(when)
+        return parts.joined(separator: " · ")
+    }
+
+    /// 850 → "850", 128_400 → "128k", 1_000_000 → "1M", 1_250_000 → "1.3M".
+    public static func tokens(_ count: Int) -> String {
+        if count < 1000 { return "\(max(count, 0))" }
+        if count < 999_500 { return "\(Int((Double(count) / 1000).rounded()))k" }
+        let millions = Double(count) / 1_000_000
+        let rounded = (millions * 10).rounded() / 10
+        return rounded == rounded.rounded() ? "\(Int(rounded))M" : "\(rounded)M"
+    }
+
+    /// "Context 64% · 128k / 200k".
+    public static func context(_ use: AgentContextUse) -> String {
+        let percent = Int((use.fraction * 100).rounded(.down))
+        return "Context \(percent)% · \(tokens(use.tokens)) / \(tokens(use.window))"
+    }
+
     /// "1 needs input · 2 working"; nil when both counts are zero.
     public static func summary(needsInput: Int, working: Int) -> String? {
         var parts: [String] = []

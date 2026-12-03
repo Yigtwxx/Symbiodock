@@ -51,12 +51,16 @@ public struct AgentSession: Identifiable, Equatable, Sendable {
     /// The tool's own session id when `id` is built from something else: Claude Code's
     /// `sessionId`, which its hooks send as `session_id`. Nil when unknown.
     public let toolSessionID: String?
+    /// The current step, model, effort and context, where the tool lets us read them
+    /// (Claude Code); nil otherwise.
+    public var insight: AgentInsight?
 
     public init(
         id: String, tool: AgentTool, title: String, projectPath: String?,
         activity: AgentActivity, since: Date, pid: Int32?, hostAppPID: Int32? = nil,
-        subagents: [AgentSubagent] = [], toolSessionID: String? = nil
+        subagents: [AgentSubagent] = [], toolSessionID: String? = nil, insight: AgentInsight? = nil
     ) {
+        self.insight = insight
         self.id = id
         self.tool = tool
         self.title = title
