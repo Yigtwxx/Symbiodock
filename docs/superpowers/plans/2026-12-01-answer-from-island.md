@@ -257,8 +257,8 @@ The look is iterated with the owner after this task; this version must be functi
 
 ### Task 7: Docs and owner checklist
 
-- [ ] Update `CLAUDE.md` `Durum` and roadmap (new phase "Faz 13 — Adadan cevap"), record what was verified live and what was not.
-- [ ] Manual checklist at the end of this file (below), commit `docs: record answering from the island`, push, stop and hand the checklist to the owner.
+- [x] Update `CLAUDE.md` `Durum` and roadmap (new phase "Faz 13 — Adadan cevap"), record what was verified live and what was not.
+- [x] Manual checklist at the end of this file (below), commit `docs: record answering from the island`, push, stop and hand the checklist to the owner.
 
 ## Manual checklist (owner)
 
@@ -273,3 +273,5 @@ The look is iterated with the owner after this task; this version must be functi
 9. Codex permission `Allow` / `Deny` (after approving the hook once in `/hooks`).
 10. Two sessions waiting at once; oldest first, the other follows.
 11. Typing in `Other…` does not steal focus permanently; the island still drags and hovers normally.
+12. Back chevron to the list, then tap the asking row: the card comes back. Collapse and hover again: the card is there.
+13. Type in a field and move the pointer off the island: it stays open; finish with Esc, Enter and a button: each time the next keystrokes go to the terminal without a click, and the island does not flicker visibly.
