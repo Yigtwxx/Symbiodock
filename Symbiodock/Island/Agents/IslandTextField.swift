@@ -10,6 +10,8 @@ struct IslandTextField: View {
     /// Names the field's no-drag rect.
     let fieldID: String
     var onSubmit: () -> Void = {}
+    /// No well and no border: for a field that sits inside a row.
+    var isBare = false
 
     @Environment(IslandGeometry.self) private var geometry: IslandGeometry?
 
@@ -17,12 +19,16 @@ struct IslandTextField: View {
         TextFieldRepresentable(text: $text, placeholder: placeholder, onSubmit: onSubmit)
             // One line tall, centred in whatever height the caller gives the field.
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, isBare ? 0 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(QuestionStyle.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background {
+                if !isBare { RoundedRectangle(cornerRadius: 6, style: .continuous).fill(QuestionStyle.well) }
+            }
             .overlay {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(.white.opacity(0.1), lineWidth: 1)
+                if !isBare {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(.white.opacity(0.1), lineWidth: 1)
+                }
             }
             .background {
                 GeometryReader { proxy in

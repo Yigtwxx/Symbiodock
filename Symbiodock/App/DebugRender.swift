@@ -171,7 +171,7 @@ enum DebugRender {
             pid: nil, toolSessionID: "00000000-0000-4000-8000-000000000001")
         for (name, demos) in [
             ("permission", ["permission"]), ("choices", ["choices"]), ("plan", ["plan"]),
-            ("form", ["form"]), ("pages", ["pages", "plan"]),
+            ("form", ["form"]), ("recommended", ["recommended"]), ("pages", ["pages", "plan"]),
         ] {
             let state = IslandState()
             state.setAgentSessions([asker])

@@ -47,8 +47,7 @@ struct QuestionGate<List: View>: View {
     }
 }
 
-/// One question from an agent, with the ways to answer it. Plain on purpose: the look is
-/// found with the owner on the running app.
+/// One question from an agent, with the ways to answer it (A1 look; spec 2026-12-03).
 struct QuestionCard: View {
     let request: HookRequest
     /// The listed session that asked; nil when it is not (yet) in the list.
@@ -61,14 +60,16 @@ struct QuestionCard: View {
     let onBack: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            topBar
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 4)
-        .padding(.bottom, 12)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+    }
+
+    private var context: CardContext {
+        CardContext(
+            tool: tool, title: title, queue: count > 1 ? "\(position) of \(count)" : nil,
+            onTerminal: onTerminal, onBack: onBack)
     }
 
     private var tool: AgentTool {
@@ -81,61 +82,19 @@ struct QuestionCard: View {
         return folder.isEmpty || folder == "/" ? tool.displayName : folder
     }
 
-    private var topBar: some View {
-        HStack(spacing: 8) {
-            Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .frame(width: 18, height: 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back to the list")
-            AgentPet(tool: tool, state: .needsInput(prompt: nil), size: 18)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-            Text(tool.displayName)
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.45))
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            if count > 1 {
-                Text("\(position) of \(count)")
-                    .font(.system(size: 10, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.45))
-                    .fixedSize()
-            }
-            Button(action: onTerminal) {
-                HStack(spacing: 3) {
-                    Text("Answer in terminal")
-                    Image(systemName: "arrow.up.forward").font(.system(size: 8, weight: .bold))
-                }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.6))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .fixedSize()
-        }
-        .frame(height: 20)
-    }
-
     @ViewBuilder
     private var content: some View {
         switch request.question {
         case .permission(let toolName, let summary, let canAlwaysAllow):
             PermissionBody(
-                toolName: toolName, summary: summary, canAlwaysAllow: canAlwaysAllow, onAnswer: onAnswer)
+                toolName: toolName, summary: summary, canAlwaysAllow: canAlwaysAllow, context: context,
+                onAnswer: onAnswer)
         case .choices(let questions):
-            ChoicesBody(questions: questions, onAnswer: onAnswer)
+            ChoicesBody(questions: questions, context: context, onAnswer: onAnswer)
         case .planApproval(let plan):
-            PlanBody(plan: plan, onAnswer: onAnswer)
+            PlanBody(plan: plan, context: context, onAnswer: onAnswer)
         case .elicitation(let server, let message, let fields):
-            FormBody(server: server, message: message, fields: fields, onAnswer: onAnswer)
+            FormBody(server: server, message: message, fields: fields, context: context, onAnswer: onAnswer)
         }
     }
 }
@@ -146,28 +105,46 @@ private struct PermissionBody: View {
     let toolName: String
     let summary: String
     let canAlwaysAllow: Bool
+    let context: CardContext
     let onAnswer: (HookAnswer) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            QuestionTitle(text: "Allow \(toolName)?")
-            Text(summary)
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.85))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
-                .background(QuestionStyle.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                CardButton(title: "Deny", kind: .secondary) { onAnswer(.deny(message: nil)) }
-                if canAlwaysAllow {
-                    CardButton(title: "Always allow", kind: .secondary) { onAnswer(.alwaysAllow) }
-                }
-                CardButton(title: "Allow", kind: .primary) { onAnswer(.allow) }
+        VStack(alignment: .leading, spacing: 0) {
+            QuestionLine(context: context) {
+                AttentionDot()
+                Text("Allow \(Text(toolName).foregroundStyle(QuestionPalette.toolName)) to run this?")
+                    .foregroundStyle(.white)
+                    .truncationMode(.tail)
             }
+            HStack(spacing: 7) {
+                Text("$").foregroundStyle(QuestionPalette.orange)
+                Text(summary).foregroundStyle(Color(red: 0.96, green: 0.90, blue: 0.86))
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            .font(.system(size: 10.5, design: .monospaced))
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 20, maxHeight: 20, alignment: .leading)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .padding(.leading, 16)
+            .padding(.top, 1)
+            .padding(.bottom, 3)
+            QuestionList(overflows: false) {
+                QuestionRow(number: 1, label: "Allow", description: "Run it once", tone: .green, height: 20) {
+                    onAnswer(.allow)
+                }
+                if canAlwaysAllow {
+                    QuestionRow(
+                        number: 2, label: "Always allow", description: "Don’t ask again for this", tone: .blue,
+                        height: 20
+                    ) { onAnswer(.alwaysAllow) }
+                }
+                QuestionRow(
+                    number: canAlwaysAllow ? 3 : 2, label: "Deny", description: "Tell \(context.tool.displayName) no",
+                    tone: .red, height: 20, labelColor: QuestionPalette.denyLabel
+                ) { onAnswer(.deny(message: nil)) }
+            }
+            Spacer(minLength: 0)
+            QuestionFooter(context: context) { EmptyView() }
         }
     }
 }
@@ -176,6 +153,7 @@ private struct PermissionBody: View {
 /// may be picked) and an `Other…` field; `Submit` after the last page.
 private struct ChoicesBody: View {
     let questions: [ChoiceQuestion]
+    let context: CardContext
     let onAnswer: (HookAnswer) -> Void
 
     @State private var page = 0
@@ -183,8 +161,9 @@ private struct ChoicesBody: View {
     @State private var picks: [Set<Int>]
     @State private var others: [String]
 
-    init(questions: [ChoiceQuestion], onAnswer: @escaping (HookAnswer) -> Void) {
+    init(questions: [ChoiceQuestion], context: CardContext, onAnswer: @escaping (HookAnswer) -> Void) {
         self.questions = questions
+        self.context = context
         self.onAnswer = onAnswer
         _picks = State(initialValue: Array(repeating: [], count: questions.count))
         _others = State(initialValue: Array(repeating: "", count: questions.count))
@@ -202,57 +181,38 @@ private struct ChoicesBody: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
+            QuestionLine(context: context) {
                 if let header = question.header, !header.isEmpty {
                     Text(header.uppercased())
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .tracking(0.4)
-                        .foregroundStyle(AgentPalette.alert)
-                        .lineLimit(1)
-                        .fixedSize()
+                        .font(.system(size: 8.5, weight: .bold)).tracking(0.7)
+                        .foregroundStyle(QuestionPalette.orange).fixedSize()
                 }
-                QuestionTitle(text: question.question)
-                Spacer(minLength: 4)
-                if questions.count > 1 { dots }
+                Text(question.question).foregroundStyle(.white).truncationMode(.tail)
             }
-            HStack(spacing: 6) {
+            QuestionList(overflows: question.options.count + 1 > 4) {
                 ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
-                    OptionButton(
-                        option: option, isPicked: picks[page].contains(index),
-                        multiSelect: question.multiSelect
+                    let picked = picks[page].contains(index)
+                    QuestionRow(
+                        number: index + 1, label: option.displayLabel, description: option.description, tone: .blue,
+                        height: 21, isTinted: false, isSelected: picked, isRecommended: option.isRecommended,
+                        showsCheck: question.multiSelect && picked
                     ) { toggle(index) }
                 }
+                QuestionFieldRow(
+                    number: question.options.count + 1, tone: .blue, height: 21, placeholder: "Something else…",
+                    fieldID: "choice-other", text: otherBinding,
+                    isSelected: !others[page].trimmingCharacters(in: .whitespaces).isEmpty, onSubmit: advance
+                ) { EmptyView() }
             }
-            .frame(height: 36)
-            HStack(spacing: 8) {
-                IslandTextField(
-                    text: otherBinding, placeholder: "Other…", fieldID: "choice-other",
-                    onSubmit: advance)
-                    .frame(height: 26)
-                    .frame(maxWidth: 260)
-                Spacer(minLength: 0)
-                if page > 0 {
-                    CardButton(title: "Back", kind: .secondary) { page -= 1 }
-                }
-                CardButton(title: isLast ? "Submit" : "Next", kind: .primary, action: advance)
-                    .disabled(isLast ? !allAnswered : values(page).isEmpty)
+            QuestionFooter(
+                context: context, pages: (page, questions.count), onPage: { page = $0 }
+            ) {
+                SubmitButton(
+                    title: isLast ? "Submit ↵" : "Next ↵",
+                    isEnabled: isLast ? allAnswered : !values(page).isEmpty, action: advance)
             }
         }
-    }
-
-    private var dots: some View {
-        HStack(spacing: 5) {
-            ForEach(questions.indices, id: \.self) { index in
-                Circle()
-                    .fill(.white.opacity(index == page ? 0.9 : 0.25))
-                    .frame(width: 5, height: 5)
-                    .contentShape(Rectangle().inset(by: -3))
-                    .onTapGesture { page = index }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Question \(page + 1) of \(questions.count)")
     }
 
     /// Typing in a single-choice question replaces the picked option.
@@ -304,6 +264,7 @@ private struct ChoicesBody: View {
 /// terminal (spec §3).
 private struct PlanBody: View {
     let plan: String
+    let context: CardContext
     let onAnswer: (HookAnswer) -> Void
 
     private var firstLines: String {
@@ -316,6 +277,7 @@ private struct PlanBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            LegacyTopBar(context: context)
             QuestionTitle(text: "Approve the plan?")
             Text(firstLines.isEmpty ? "No plan text" : firstLines)
                 .font(.system(size: 11))
@@ -339,6 +301,7 @@ private struct FormBody: View {
     let server: String
     let message: String
     let fields: [ElicitationField]
+    let context: CardContext
     let onAnswer: (HookAnswer) -> Void
 
     @State private var values: [String: String] = [:]
@@ -354,6 +317,7 @@ private struct FormBody: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            LegacyTopBar(context: context)
             HStack(spacing: 6) {
                 QuestionTitle(text: message.isEmpty ? "A form needs filling in" : message)
                 Spacer(minLength: 4)
@@ -425,54 +389,51 @@ private struct QuestionTitle: View {
     }
 }
 
-private struct OptionButton: View {
-    let option: ChoiceQuestion.Option
-    let isPicked: Bool
-    let multiSelect: Bool
-    let action: () -> Void
+/// The first card's top bar, kept for the plan and form bodies until they are redrawn.
+private struct LegacyTopBar: View {
+    let context: CardContext
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: glyph)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(isPicked ? AgentPalette.alert : .white.opacity(0.4))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(option.label)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    if let description = option.description, !description.isEmpty {
-                        Text(description)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.white.opacity(0.5))
-                            .lineLimit(1)
-                    }
+        HStack(spacing: 8) {
+            Button(action: context.onBack) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .frame(width: 18, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Back to the list")
+            AgentPet(tool: context.tool, state: .needsInput(prompt: nil), size: 18)
+                .accessibilityHidden(true)
+            Text(context.title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Text(context.tool.displayName)
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.45))
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            if let queue = context.queue {
+                Text(queue)
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.45))
+                    .fixedSize()
+            }
+            Button(action: context.onTerminal) {
+                HStack(spacing: 3) {
+                    Text("Answer in terminal")
+                    Image(systemName: "arrow.up.forward").font(.system(size: 8, weight: .bold))
                 }
-                Spacer(minLength: 0)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.6))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                isPicked ? AgentPalette.alert.opacity(0.16) : QuestionStyle.well,
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .strokeBorder(isPicked ? AgentPalette.alert.opacity(0.8) : .white.opacity(0.1), lineWidth: 1)
-            }
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .fixedSize()
         }
-        .buttonStyle(PressDimStyle())
-        .accessibilityAddTraits(isPicked ? .isSelected : [])
-    }
-
-    private var glyph: String {
-        switch (multiSelect, isPicked) {
-        case (true, true): "checkmark.square.fill"
-        case (true, false): "square"
-        case (false, true): "largecircle.fill.circle"
-        case (false, false): "circle"
-        }
+        .frame(height: 20)
     }
 }
 

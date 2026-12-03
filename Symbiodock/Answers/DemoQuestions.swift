@@ -4,7 +4,7 @@ import SymbiodockCore
 
 /// Hook questions for looking at the question card without an agent or a socket:
 /// `open --env SYMBIODOCK_DEMO_QUESTION=permission build/Build/Products/Debug/Symbiodock.app`.
-/// The value picks the question: `permission`, `choices`, `plan`, `form`, or `pages` (two
+/// The value picks the question: `permission`, `choices`, `plan`, `form`, `recommended`, or `pages` (two
 /// multi-select questions). The payloads are the captured fixtures in
 /// `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/Fixtures/Hooks/`. Answering one only
 /// removes it.
@@ -25,6 +25,7 @@ enum DemoQuestions {
         case "permission": payload = permission
         case "choices": payload = choices
         case "pages": payload = pages
+        case "recommended": payload = recommended
         case "plan": payload = plan
         case "form": payload = form
         default: return nil
@@ -48,6 +49,17 @@ enum DemoQuestions {
          "tool_input":{"questions":[{"header":"Color","multiSelect":false,
             "options":[{"description":"Choose red","label":"Red"},{"description":"Choose blue","label":"Blue"}],
             "question":"Pick a color"}]},
+         "tool_name":"AskUserQuestion"}
+        """#
+
+    /// One question whose first option is marked "(Recommended)": the badge.
+    private static let recommended = #"""
+        {"cwd":"/Users/example/project","hook_event_name":"PermissionRequest","permission_mode":"bypassPermissions",
+         "session_id":"00000000-0000-4000-8000-000000000001",
+         "tool_input":{"questions":[{"header":"Database","multiSelect":false,"question":"Which store should hold the sessions?",
+            "options":[{"description":"Fast, in memory, shared","label":"Redis (Recommended)"},
+                       {"description":"One file, no server","label":"SQLite"},
+                       {"description":"Full database, more setup","label":"Postgres"}]}]},
          "tool_name":"AskUserQuestion"}
         """#
 
