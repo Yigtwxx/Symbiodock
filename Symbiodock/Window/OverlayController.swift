@@ -157,6 +157,7 @@ final class OverlayController {
         hoverTask = nil
         pointerInside = false
         state.setHovering(false)
+        questions?.undismissAll()
         state.restoreAnchor(.notch)
         AnchorStore.save(.notch)
         refreshPointer()
