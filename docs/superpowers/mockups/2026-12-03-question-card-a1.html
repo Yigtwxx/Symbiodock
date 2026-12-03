@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Symbiodock soru kartı</title>
+<style>
+  :root { --mint: #63E6A9; --amber: #FFD60A; --c1: #FFC29E; --c2: #FF8A4C; --c3: #C8502B; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #141416; color: #f2f2f4; font: 15px/1.5 -apple-system, system-ui, sans-serif; }
+  main { max-width: 1440px; margin: 0 auto; padding: 28px 24px 90px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .lead { color: #a0a0a8; margin: 0 0 14px; max-width: 980px; }
+  .bar { position: sticky; top: 0; z-index: 5; display: flex; gap: 22px; flex-wrap: wrap; align-items: center;
+         padding: 12px 0; background: #141416ee; backdrop-filter: blur(8px); border-bottom: 1px solid #2a2a2e; margin-bottom: 8px; }
+  .seg { display: flex; align-items: center; gap: 6px; }
+  .seg span { color: #8e8e96; font-size: 12px; margin-right: 4px; }
+  .bar button, .foot button { font: inherit; font-size: 12px; color: #e6e6ea; background: #26262a; border: 1px solid #38383e;
+           border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+  .bar button:hover, .foot button:hover { background: #303036; }
+  .bar button.on { background: #f2f2f4; color: #141416; border-color: #f2f2f4; }
+  .card { background: #1c1c1f; border: 1px solid #2a2a2e; border-radius: 16px; padding: 18px 18px 14px; margin: 14px 0 20px; }
+  .card.selected { border-color: var(--mint); box-shadow: 0 0 0 1px var(--mint); }
+  .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 2px; }
+  .tag { font-size: 12px; font-weight: 600; color: #141416; background: #c8c8d0; border-radius: 6px; padding: 1px 8px; white-space: nowrap; }
+  .tag.rec { background: var(--mint); }
+  .head h2 { font-size: 19px; margin: 0; }
+  .desc { color: #a8a8b0; margin: 0 0 12px; }
+  .stage { overflow-x: auto; border-radius: 12px; background: #0c0c0e; }
+  .zoomer { width: fit-content; margin: 0 auto; }
+  .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  .foot .cap { color: #8e8e96; font-size: 12px; margin-right: auto; }
+  .card.selected .pick { background: var(--mint); color: #0c1a13; border-color: var(--mint); }
+
+  /* ---- The island, in points ---- */
+  .wall { position: relative; width: 680px; height: 204px; overflow: hidden;
+          background: linear-gradient(135deg, #2c3a5c, #54406a 55%, #8a5560); }
+  .menubar { position: absolute; inset: 0 0 auto 0; height: 32px; background: rgba(18, 18, 24, .38); }
+  .island { position: absolute; top: 0; left: 40px; width: 600px; height: 170px; background: #000; color: #fff;
+            border-radius: 0 0 24px 24px; overflow: hidden; font: 11px/1.25 -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  .hdr { height: 32px; display: flex; align-items: center; }
+  .tabs { width: 207.5px; padding-left: 14px; display: flex; gap: 2px; }
+  .tab { width: 28px; height: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; opacity: .4; }
+  .tab.on { opacity: 1; }
+  .tab svg { width: 14px; height: 14px; display: block; fill: none; stroke: #fff; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .tab i { width: 3px; height: 3px; border-radius: 50%; background: #fff; opacity: 0; }
+  .tab.on i { opacity: 1; background: var(--amber); }
+  .cam { width: 185px; height: 32px; position: relative; }
+  .cam::after { content: ""; position: absolute; left: 50%; top: 13px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: #17171b; }
+  .sum { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 5px; padding-right: 16px;
+         font-size: 10px; font-weight: 500; color: rgba(255, 255, 255, .55); }
+  .body { position: relative; height: 138px; padding: 0 16px 12px; }
+
+  /* shared bits */
+  .adot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 6px rgba(255, 214, 10, .8); flex: none; }
+  .pet { width: 22px; height: 22px; border-radius: 6px; flex: none;
+         background: radial-gradient(circle at 32% 30%, rgba(255,255,255,.35), transparent 55%),
+                     linear-gradient(135deg, var(--c1), var(--c2) 55%, var(--c3));
+         -webkit-mask: repeating-linear-gradient(90deg, #000 0 .72px, transparent .72px 1.05px);
+                 mask: repeating-linear-gradient(90deg, #000 0 .72px, transparent .72px 1.05px); }
+  .back { color: rgba(255, 255, 255, .45); font-size: 16px; line-height: 1; cursor: pointer; width: 10px; flex: none; }
+  .back:hover { color: #fff; }
+  .term { color: rgba(255, 255, 255, .55); cursor: pointer; font-size: 10px; font-weight: 500; white-space: nowrap; }
+  .term:hover { color: #fff; }
+  .hd { font-size: 8.5px; font-weight: 700; letter-spacing: .7px; color: var(--amber); text-transform: uppercase; flex: none; }
+  .dots { display: inline-flex; gap: 3px; align-items: center; }
+  .dots i { width: 4px; height: 4px; border-radius: 50%; background: rgba(255, 255, 255, .25); }
+  .dots i.on { background: #fff; }
+  .btn { height: 20px; padding: 0 11px; border-radius: 10px; border: 0; background: #fff; color: #000;
+         font: 600 10.5px -apple-system, system-ui, sans-serif; cursor: pointer; flex: none; }
+  .btn:disabled { background: rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .35); cursor: default; }
+  input.free { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #fff;
+               font: 11px -apple-system, system-ui, sans-serif; }
+  input.free::placeholder { color: rgba(255, 255, 255, .35); }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .scroll { scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+
+  /* ---- A: terminal list ---- */
+  .A { height: 126px; display: flex; flex-direction: column; }
+  .a-q { height: 20px; display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; }
+  .a-q .t { overflow: hidden; text-overflow: ellipsis; }
+  .a-q .dim { color: rgba(255,255,255,.5); font-weight: 500; font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+  .a-cmd { margin: 1px 0 4px 16px; height: 21px; flex: none; display: flex; align-items: center; gap: 7px; font-size: 10.5px;
+           background: rgba(255, 255, 255, .06); border-radius: 6px; padding: 0 8px; color: #f6e6dc; white-space: nowrap; overflow: hidden; }
+  .a-cmd .ps { color: var(--c2); }
+  .a-plan { margin: 0 0 3px 16px; height: 29px; flex: none; overflow-y: auto; font-size: 10px; line-height: 14px; color: rgba(255, 255, 255, .72); }
+  .a-plan span { color: rgba(255,255,255,.4); margin-right: 5px; }
+  .a-list { flex: 1; min-height: 0; overflow-y: auto; padding-left: 10px; }
+  .a-list.more { mask-image: linear-gradient(#000 75%, rgba(0, 0, 0, .2)); -webkit-mask-image: linear-gradient(#000 75%, rgba(0, 0, 0, .2)); }
+  .a-row { height: 21px; display: flex; align-items: center; gap: 7px; padding: 0 8px 0 6px; border-radius: 6px; cursor: pointer;
+           position: relative; color: rgba(255, 255, 255, .82); }
+  .plan .a-row { height: 19px; }
+  .a-row:hover { background: rgba(255, 255, 255, .05); }
+  .a-row .key { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .22); font-size: 9px; font-weight: 600;
+                display: grid; place-items: center; color: rgba(255, 255, 255, .6); flex: none; }
+  .a-row b { font-weight: 600; font-size: 11.5px; white-space: nowrap; }
+  .a-row .d { color: rgba(255, 255, 255, .42); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .a-row .ck { margin-left: auto; color: var(--c1); font-weight: 700; }
+  .a-row.on { background: linear-gradient(90deg, rgba(255, 138, 76, .32), rgba(255, 138, 76, .05)); color: #fff; }
+  .a-row.on::before { content: ""; position: absolute; left: 0; top: 3px; bottom: 3px; width: 2px; border-radius: 2px; background: linear-gradient(var(--c1), var(--c3)); }
+  .a-row.on .key { background: linear-gradient(135deg, var(--c1), var(--c2)); color: #1a0d06; border-color: transparent; }
+  .a-row.danger b { color: #ff8a80; }
+  .a-row.field { cursor: text; }
+  .a-foot { height: 22px; flex: none; display: flex; align-items: center; gap: 6px; font-size: 10px; color: rgba(255, 255, 255, .5); padding-left: 16px; }
+  .a-foot .pet { width: 14px; height: 14px; border-radius: 4px; }
+  .a-foot b { color: rgba(255,255,255,.85); font-weight: 600; }
+  .a-foot .sp { flex: 1; }
+
+  /* ---- B: two columns ---- */
+  .B { height: 126px; display: grid; grid-template-columns: 204px 1fr; gap: 14px; }
+  .b-left { display: flex; flex-direction: column; min-height: 0; }
+  .b-who { display: flex; align-items: center; gap: 7px; height: 26px; flex: none; }
+  .b-who .pet { width: 24px; height: 24px; border-radius: 7px; }
+  .b-who b { font-size: 11.5px; display: block; line-height: 13px; }
+  .b-who .t { font-size: 9.5px; color: rgba(255, 255, 255, .45); }
+  .b-hd { display: flex; align-items: center; gap: 6px; margin-top: 6px; height: 11px; flex: none; }
+  .b-q { font-size: 13.5px; font-weight: 650; line-height: 17px; margin-top: 4px; flex: none;
+         display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .b-q em { font-style: normal; color: var(--c1); }
+  .b-cmd { margin-top: 6px; font-size: 10.5px; line-height: 14px; background: rgba(255, 255, 255, .06); border-radius: 7px; padding: 5px 8px;
+           color: #f6e6dc; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
+  .b-plan { margin-top: 5px; flex: 1; min-height: 0; overflow-y: auto; font-size: 10px; line-height: 13.5px; color: rgba(255, 255, 255, .74);
+            background: rgba(255, 255, 255, .05); border-radius: 8px; padding: 5px 8px; }
+  .b-plan b { color: #fff; display: block; font-size: 10.5px; margin-bottom: 2px; }
+  .b-plan span { color: rgba(255,255,255,.4); margin-right: 4px; }
+  .b-bot { margin-top: auto; padding-top: 5px; display: flex; align-items: center; gap: 8px; flex: none; }
+  .b-right { display: flex; flex-direction: column; gap: 5px; min-height: 0; overflow-y: auto; padding-top: 1px; }
+  .b-right.more { mask-image: linear-gradient(#000 78%, rgba(0, 0, 0, .25)); -webkit-mask-image: linear-gradient(#000 78%, rgba(0, 0, 0, .25)); }
+  .pill { flex: none; height: 25px; border-radius: 13px; background: rgba(255, 255, 255, .07); display: flex; align-items: center; gap: 8px;
+          padding: 0 12px 0 9px; cursor: pointer; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+  .pill:hover { background: rgba(255, 255, 255, .11); }
+  .pill .mk { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .35); flex: none; position: relative; }
+  .multi .pill .mk { border-radius: 4px; }
+  .pill b { font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .pill .d { margin-left: auto; font-size: 10px; color: rgba(255, 255, 255, .42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill.on { background: linear-gradient(90deg, rgba(255, 194, 158, .22), rgba(255, 138, 76, .18) 60%, rgba(200, 80, 43, .14));
+             border-color: rgba(255, 138, 76, .6); box-shadow: 0 0 12px rgba(255, 138, 76, .2); }
+  .pill.on .mk { border: 0; background: radial-gradient(circle, #1a0d06 0 2.2px, transparent 2.6px), linear-gradient(135deg, var(--c1), var(--c3)); }
+  .multi .pill.on .mk { background: linear-gradient(135deg, var(--c1), var(--c3)); }
+  .multi .pill.on .mk::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 9px; font-weight: 800; color: #1a0d06; }
+  .pill.primary { background: #fff; color: #000; }
+  .pill.primary .d { color: rgba(0, 0, 0, .5); }
+  .pill.primary:hover { background: #e9e9ec; }
+  .pill.danger b { color: #ff8a80; }
+  .pill.field { cursor: text; padding-right: 3px; }
+  .pill.field.on { cursor: text; }
+
+  /* ---- C: speech bubble ---- */
+  .C { height: 126px; display: grid; grid-template-columns: 1fr 214px; gap: 12px; }
+  .c-left { display: flex; gap: 8px; min-height: 0; align-items: flex-end; }
+  .c-left > .pet { width: 30px; height: 30px; border-radius: 9px; margin-bottom: 1px; }
+  .bubble { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column;
+            background: linear-gradient(135deg, rgba(255, 194, 158, .16), rgba(255, 138, 76, .09) 50%, rgba(200, 80, 43, .13));
+            border: 1px solid rgba(255, 138, 76, .34); border-radius: 16px 16px 16px 5px; padding: 8px 11px 7px;
+            box-shadow: inset 0 0 22px rgba(255, 138, 76, .10); }
+  .c-hd { display: flex; align-items: center; gap: 6px; height: 11px; margin-bottom: 3px; flex: none; }
+  .c-q { font-size: 13px; font-weight: 650; line-height: 16.5px; flex: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .c-q em { font-style: normal; color: var(--c1); }
+  .c-cmd { margin-top: 5px; font-size: 10.5px; line-height: 14px; background: rgba(0, 0, 0, .38); border-radius: 7px; padding: 4px 8px; color: #f6e6dc;
+           word-break: break-all; flex: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .c-plan { margin-top: 4px; flex: 1; min-height: 0; overflow-y: auto; font-size: 10px; line-height: 13.5px; color: rgba(255, 255, 255, .78); }
+  .c-plan span { color: rgba(255,255,255,.45); margin-right: 4px; }
+  .c-meta { margin-top: auto; padding-top: 4px; display: flex; align-items: center; gap: 6px; font-size: 9.5px; color: rgba(255, 255, 255, .5); flex: none; }
+  .c-meta b { color: rgba(255,255,255,.8); font-weight: 600; }
+  .c-meta .sp { flex: 1; }
+  .c-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; min-height: 0; overflow-y: auto; }
+  .c-right > :first-child { margin-top: auto; }
+  .chip { flex: none; max-width: 100%; height: 24px; border-radius: 12px; padding: 0 12px; display: flex; align-items: center; gap: 6px;
+          background: rgba(255, 255, 255, .09); cursor: pointer; font-size: 11.5px; font-weight: 600; white-space: nowrap; transition: background .15s; }
+  .chip:hover { background: rgba(255, 255, 255, .14); }
+  .chip .d { font-weight: 400; font-size: 10px; color: rgba(255, 255, 255, .45); overflow: hidden; text-overflow: ellipsis; }
+  .chip.on { background: linear-gradient(90deg, var(--c1), var(--c2) 55%, var(--c3)); color: #1a0d06; box-shadow: 0 0 14px rgba(255, 138, 76, .35); }
+  .chip.on .d { color: rgba(26, 13, 6, .62); }
+  .chip.danger { color: #ff8a80; }
+  .chip.primary { background: #fff; color: #000; }
+  .chip.primary .d { color: rgba(0,0,0,.5); }
+  .chip.field { width: 100%; cursor: text; padding-right: 3px; font-weight: 400; }
+  .go { width: 19px; height: 19px; border-radius: 50%; border: 0; background: #fff; color: #000; font-weight: 800; font-size: 11px; cursor: pointer; flex: none; }
+  .go:disabled { background: rgba(255,255,255,.12); color: rgba(255,255,255,.35); cursor: default; }
+
+
+  /* ---- colour modes for A ---- */
+  .t-g { --t: #30D158; } .t-b { --t: #0A84FF; } .t-o { --t: #FF9F0A; } .t-r { --t: #FF5F57; }
+  .soft .a-row:hover, .bold .a-row:hover { background: color-mix(in srgb, var(--t) 10%, transparent); }
+  .soft.perm .a-row .key, .soft.plan .a-row .key, .bold .a-row .key { border-color: color-mix(in srgb, var(--t) 60%, transparent); color: var(--t); }
+  .soft .a-row.on, .bold .a-row.on { background: linear-gradient(90deg, color-mix(in srgb, var(--t) 30%, transparent), color-mix(in srgb, var(--t) 5%, transparent)); }
+  .soft .a-row.on::before, .bold .a-row.on::before { background: var(--t); box-shadow: 0 0 8px var(--t); }
+  .soft .a-row.on .key, .bold .a-row.on .key { background: var(--t); color: #04121f; border-color: transparent; }
+  .soft .a-row .ck, .bold .a-row .ck { color: #5EA8FF; }
+  .soft .a-row.danger b, .bold .a-row.danger b { color: #FF7B74; }
+  .soft .hd, .bold .hd { color: #FF9F0A; }
+  .soft .tool, .bold .tool { color: #FFB561; }
+  .soft .a-cmd .ps, .bold .a-cmd .ps { color: #FF9F0A; }
+  .soft .a-plan span, .bold .a-plan span { color: #FF9F0A; }
+  .soft .dots i.on, .bold .dots i.on { background: #5EA8FF; }
+  .soft .term, .bold .term { color: rgba(122, 182, 255, .85); }
+  .soft .term:hover, .bold .term:hover { color: #9cc8ff; }
+  .soft .btn.go-ok:not(:disabled), .bold .btn.go-ok:not(:disabled) { background: #30D158; color: #04140a; }
+  .soft .btn.send, .bold .btn.send { background: #FF9F0A; color: #1d1100; }
+  .bold .a-row { background: color-mix(in srgb, var(--t) 6%, transparent); }
+  .bold .a-list { display: flex; flex-direction: column; gap: 1px; }
+  .bold .a-list > .a-row { flex: none; }
+  .bold .a-row::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: color-mix(in srgb, var(--t) 55%, transparent); }
+  .bold.perm .a-row b, .bold.plan .a-row b { color: color-mix(in srgb, var(--t) 75%, #fff); }
+  .bold .a-cmd { box-shadow: inset 0 0 0 1px rgba(255, 159, 10, .35); background: rgba(255, 159, 10, .07); }
+  .bold.choice .a-row { height: 20px; }
+
+  /* fit 126 pt */
+  .a-foot { height: 21px; }
+  .perm .a-row { height: 20px; }
+  .a-cmd { height: 20px; margin: 1px 0 3px 16px; }
+  .plan .a-row { height: 18px; }
+  .a-plan { height: 28px; margin: 0 0 2px 16px; }
+  .bold.perm .a-row { height: 19px; }
+  .bold.plan .a-row { height: 17.5px; }
+
+  .recb { flex: none; height: 13px; display: inline-flex; align-items: center; padding: 0 5px; border-radius: 5px; font-size: 8.5px; font-weight: 700;
+         letter-spacing: .2px; color: #30D158; background: rgba(48, 209, 88, .12); box-shadow: inset 0 0 0 1px rgba(48, 209, 88, .45); }
+  .a-row.on .recb { color: #7CE89A; }
+
+  /* sent / flash */
+  .flash { position: absolute; inset: 0 16px 12px; display: flex; align-items: center; justify-content: center; gap: 11px; animation: fl 1.6s ease forwards; }
+  .flash .ok { width: 28px; height: 28px; border-radius: 50%; background: var(--mint); color: #062014; display: grid; place-items: center;
+               font-weight: 800; font-size: 14px; box-shadow: 0 0 20px rgba(99, 230, 169, .55); }
+  .flash.grey .ok { background: rgba(255,255,255,.14); color: #fff; box-shadow: none; }
+  .flash b { display: block; font-size: 13px; }
+  .flash span { font-size: 10.5px; color: rgba(255, 255, 255, .55); }
+  @keyframes fl { 0% { opacity: 0; transform: scale(.96); } 12% { opacity: 1; transform: none; } 82% { opacity: 1; } 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Soru kartı: A1</h1>
+  <p class="lead">Seçtiğin A1, önerilen rozetiyle. Renkler: <b style="color:#30D158">yeşil onay</b>, <b style="color:#5EA8FF">mavi nötr seçim</b>, <b style="color:#FF9F0A">turuncu Claude ve komut</b>, <b style="color:#FF7B74">kırmızı ret</b>. Kart çalışıyor: tıkla, yaz, gönder; üstten soru türünü değiştir.</p>
+  <div class="bar">
+    <div class="seg" id="types"><span>Soru</span>
+      <button data-type="perm">İzin</button><button data-type="single">Tek seçim</button>
+      <button data-type="multi">Çoklu seçim (2/2)</button><button data-type="plan">Plan onayı</button></div>
+    <div class="seg" id="zooms"><span>Büyütme</span>
+      <button data-zoom="1">1× gerçek boy</button><button data-zoom="1.5">1.5×</button><button data-zoom="2">2×</button></div>
+  </div>
+  <div id="cards"></div>
+</main>
+<script>
+  const ICON = {
+    agents: '<svg viewBox="0 0 16 16"><path d="M3 4.5l3.5 3.5L3 11.5M8.5 12h4.5"/></svg>',
+    media: '<svg viewBox="0 0 16 16"><path d="M3 6.5v3M6 3.5v9M9 5v6M12 7v2"/></svg>',
+    system: '<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 2v2M9.5 2v2M6.5 12v2M9.5 12v2M2 6.5h2M2 9.5h2M12 6.5h2M12 9.5h2"/></svg>',
+    files: '<svg viewBox="0 0 16 16"><path d="M5.5 3h4.5l2.5 2.5V12H5.5z"/><path d="M3.5 5v8.5h6"/></svg>'
+  };
+  const Q = {
+    perm: { kind: 'perm', tool: 'Bash', detail: 'npm run build && rm -rf dist/.cache',
+      opts: [ { l: 'Allow', d: 'Run it once', primary: true }, { l: 'Always allow', d: 'Don’t ask again for npm run build' }, { l: 'Deny', d: 'Tell Claude no', danger: true } ] },
+    single: { kind: 'choice', header: 'Database', title: 'Which database should the cache use?', multi: false, page: [1, 2],
+      opts: [ { l: 'Redis', d: 'In memory, fastest', rec: true }, { l: 'SQLite', d: 'One file, no server' }, { l: 'Postgres', d: 'Reuse the main database' } ] },
+    multi: { kind: 'choice', header: 'Checks', title: 'Which checks run before each commit?', multi: true, page: [2, 2],
+      opts: [ { l: 'Lint', d: 'ruff check', rec: true }, { l: 'Unit tests', d: 'pytest -q', rec: true }, { l: 'Type check', d: 'mypy --strict' }, { l: 'Format', d: 'ruff format' } ] },
+    plan: { kind: 'plan', planTitle: 'Add retries to the upload client',
+      lines: [ 'Wrap upload() in a retry loop: 3 tries, backoff 0.5 s → 2 s', 'Retry only on timeouts and 5xx, never on 4xx',
+               'Add tests for timeout, 503 and 404', 'Note the new behaviour in the README' ],
+      opts: [ { l: 'Yes, auto-accept edits', d: 'Claude edits without asking' }, { l: 'Yes, ask before each edit', d: 'You approve every change' },
+              { l: 'No, keep planning', d: 'Tell Claude what to change', note: true } ] }
+  };
+  const DESIGNS = [
+    { id: 'A1', mode: 'soft', rec: true, name: 'Hafif renk + önerilen rozeti', desc: 'Seçtiğin A1. Claude bir seçeneği önerdiğinde etiketteki “(Recommended)” yazısı silinip yerine küçük yeşil rozet gelir (Tek seçim ve Çoklu seçimde görünüyor).' }
+  ];
+  let type = 'single', zoom = window.innerWidth >= 1500 ? 2 : 1.5, picked = null;
+  if (location.hash.includes('z1')) zoom = 1;
+  for (const k of ['perm', 'multi', 'plan']) if (location.hash.includes(k)) type = k;
+  const S = {};
+  const reset = d => { S[d] = { sel: new Set(), other: '', note: false, noteText: '', flash: null }; };
+  DESIGNS.forEach(d => reset(d.id));
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const canSubmit = st => st.sel.size > 0 || st.other.trim() !== '';
+  const dots = q => q.page ? `<span class="dots">${[1, 2].map(n => `<i class="${n === q.page[0] ? 'on' : ''}"></i>`).join('')}</span>` : '';
+  const submitLabel = q => q.page && q.page[0] < q.page[1] ? 'Next' : 'Submit';
+
+  function hdr() {
+    return `<div class="hdr"><div class="tabs">${['agents', 'media', 'system', 'files'].map((t, i) =>
+      `<div class="tab ${i === 0 ? 'on' : ''}">${ICON[t]}<i></i></div>`).join('')}</div><div class="cam"></div>
+      <div class="sum"><i class="adot"></i>1 question</div></div>`;
+  }
+
+  const tone = (q, i) => q.kind === 'perm' ? ['g', 'b', 'r'][i] : q.kind === 'plan' ? ['g', 'b', 'o'][i] : 'b';
+  /* ---- A ---- */
+  function bodyA(st, id, mode) {
+    const q = Q[type];
+    let h = `<div class="A ${mode} ${q.kind} ${q.multi ? 'multi' : ''}">`;
+    if (q.kind === 'perm') {
+      h += `<div class="a-q"><span class="back" data-act="back" data-d="${id}">‹</span><i class="adot"></i><span class="t">Allow <span class="tool">Bash</span> to run this?</span></div>
+            <div class="a-cmd mono"><span class="ps">$</span>${esc(q.detail)}</div>`;
+    } else if (q.kind === 'choice') {
+      h += `<div class="a-q"><span class="back" data-act="back" data-d="${id}">‹</span><span class="hd">${q.header}</span><span class="t">${q.title}</span></div>`;
+    } else {
+      h += `<div class="a-q"><span class="back" data-act="back" data-d="${id}">‹</span><i class="adot"></i><span class="t">Approve the plan?</span><span class="dim">${q.planTitle}</span></div>
+            <div class="a-plan scroll">${q.lines.map((l, i) => `<div><span>${i + 1}.</span>${esc(l)}</div>`).join('')}</div>`;
+    }
+    const rows = q.opts.map((o, i) => {
+      if (o.note && st.note) return `<div class="a-row field on t-${tone(q, i)}"><span class="key">${i + 1}</span>
+        <input class="free" data-act="note" data-d="${id}" placeholder="Tell Claude what to change…" value="${esc(st.noteText)}">
+        <button class="btn send" data-act="note-send" data-d="${id}">Send ↵</button></div>`;
+      const on = st.sel.has(i);
+      return `<div class="a-row t-${tone(q, i)} ${on ? 'on' : ''} ${o.danger ? 'danger' : ''}" data-act="opt" data-d="${id}" data-i="${i}">
+        <span class="key mono">${i + 1}</span><b>${o.l}</b>${o.rec ? '<span class="recb">Recommended</span>' : ''}<span class="d">${o.d}</span>${q.multi && on ? '<span class="ck">✓</span>' : ''}</div>`;
+    }).join('');
+    const other = q.kind === 'choice' ? `<div class="a-row field t-b ${st.other ? 'on' : ''}"><span class="key mono">${q.opts.length + 1}</span>
+        <input class="free" data-act="other" data-d="${id}" placeholder="Something else…" value="${esc(st.other)}"></div>` : '';
+    const count = q.opts.length + (q.kind === 'choice' ? 1 : 0);
+    h += `<div class="a-list scroll ${count > 4 ? 'more' : ''}">${rows}${other}</div>`;
+    h += `<div class="a-foot"><span class="pet"></span><b>fix-login-flow</b>Claude Code${q.page ? ' · ' + dots(q) : ''}<span class="sp"></span>
+          <span class="term" data-act="term" data-d="${id}">Answer in terminal ↗</span>
+          ${q.kind === 'choice' ? `<button class="btn go-ok" data-act="submit" data-d="${id}" ${canSubmit(st) ? '' : 'disabled'}>${submitLabel(q)} ↵</button>` : ''}</div>`;
+    return h + '</div>';
+  }
+
+  /* ---- B ---- */
+  function bodyB(st) {
+    const q = Q[type];
+    let left = `<div class="b-who"><span class="back" data-act="back" data-d="B">‹</span><span class="pet"></span>
+      <div><b>fix-login-flow</b><span class="t">Claude Code</span></div></div>`;
+    if (q.kind === 'perm') {
+      left += `<div class="b-q">Allow <em>Bash</em> to run this?</div><div class="b-cmd mono">${esc(q.detail)}</div>`;
+    } else if (q.kind === 'choice') {
+      left += `<div class="b-hd"><span class="hd">${q.header}</span>${dots(q)}</div><div class="b-q">${q.title}</div>`;
+    } else {
+      left += `<div class="b-q">Approve the plan?</div><div class="b-plan scroll"><b>${q.planTitle}</b>${q.lines.map((l, i) => `<div><span>${i + 1}.</span>${esc(l)}</div>`).join('')}</div>`;
+    }
+    left += `<div class="b-bot"><i class="adot"></i><span class="term" data-act="term" data-d="B">Answer in terminal ↗</span></div>`;
+    const pills = q.opts.map((o, i) => {
+      if (o.note && st.note) return `<div class="pill field on"><span class="mk"></span>
+        <input class="free" data-act="note" data-d="B" placeholder="Tell Claude what to change…" value="${esc(st.noteText)}">
+        <button class="btn" data-act="note-send" data-d="B">Send</button></div>`;
+      const cls = [st.sel.has(i) ? 'on' : '', o.primary ? 'primary' : '', o.danger ? 'danger' : ''].join(' ');
+      return `<div class="pill ${cls}" data-act="opt" data-d="B" data-i="${i}">${q.kind === 'choice' ? '<span class="mk"></span>' : ''}<b>${o.l}</b><span class="d">${o.d}</span></div>`;
+    }).join('');
+    const other = q.kind === 'choice' ? `<div class="pill field ${st.other ? 'on' : ''}"><span class="mk"></span>
+        <input class="free" data-act="other" data-d="B" placeholder="Something else…" value="${esc(st.other)}">
+        <button class="btn" data-act="submit" data-d="B" ${canSubmit(st) ? '' : 'disabled'}>${submitLabel(q)}</button></div>` : '';
+    const count = q.opts.length + (q.kind === 'choice' ? 1 : 0);
+    return `<div class="B ${q.multi ? 'multi' : ''}"><div class="b-left">${left}</div><div class="b-right scroll ${count > 4 ? 'more' : ''}">${pills}${other}</div></div>`;
+  }
+
+  /* ---- C ---- */
+  function bodyC(st) {
+    const q = Q[type];
+    let inner = '';
+    if (q.kind === 'perm') {
+      inner = `<div class="c-q">Can I run this with <em>Bash</em>?</div><div class="c-cmd mono">${esc(q.detail)}</div>`;
+    } else if (q.kind === 'choice') {
+      inner = `<div class="c-hd"><span class="hd">${q.header}</span>${dots(q)}</div><div class="c-q">${q.title}</div>`;
+    } else {
+      inner = `<div class="c-q">Here’s my plan. Go ahead?</div><div class="c-plan scroll"><b>${q.planTitle}</b>${q.lines.map((l, i) => `<div><span>${i + 1}.</span>${esc(l)}</div>`).join('')}</div>`;
+    }
+    inner += `<div class="c-meta"><span class="back" data-act="back" data-d="C">‹</span><b>fix-login-flow</b>Claude Code<span class="sp"></span>
+              <span class="term" data-act="term" data-d="C">Answer in terminal ↗</span></div>`;
+    const chips = q.opts.map((o, i) => {
+      if (o.note && st.note) return `<div class="chip field on"><input class="free" data-act="note" data-d="C" placeholder="Tell Claude what to change…" value="${esc(st.noteText)}">
+        <button class="go" data-act="note-send" data-d="C">↑</button></div>`;
+      const cls = [st.sel.has(i) ? 'on' : '', o.primary ? 'primary' : '', o.danger ? 'danger' : ''].join(' ');
+      const short = q.kind === 'plan' ? '' : `<span class="d">${o.d}</span>`;
+      return `<div class="chip ${cls}" data-act="opt" data-d="C" data-i="${i}">${q.multi && st.sel.has(i) ? '✓ ' : ''}${o.l}${short}</div>`;
+    }).join('');
+    const other = q.kind === 'choice' ? `<div class="chip field"><input class="free" data-act="other" data-d="C" placeholder="Something else…" value="${esc(st.other)}">
+        <button class="go" data-act="submit" data-d="C" ${canSubmit(st) ? '' : 'disabled'} title="${submitLabel(q)}">${submitLabel(q) === 'Next' ? '→' : '↑'}</button></div>` : '';
+    return `<div class="C"><div class="c-left"><span class="pet"></span><div class="bubble">${inner}</div></div><div class="c-right scroll">${chips}${other}</div></div>`;
+  }
+
+  function flashView(f) {
+    return `<div class="flash ${f.grey ? 'grey' : ''}"><span class="ok">${f.icon}</span><div><b>${f.title}</b><span>${esc(f.text)}</span></div></div>`;
+  }
+  function body(id) {
+    const st = S[id];
+    if (st.flash) return flashView(st.flash);
+    return bodyA(st, id, DESIGNS.find(d => d.id === id).mode);
+  }
+  function render(id) { document.getElementById('body-' + id).innerHTML = body(id); }
+  function renderAll() {
+    document.getElementById('cards').innerHTML = DESIGNS.map(d => `
+      <section class="card ${picked === d.id ? 'selected' : ''}">
+        <div class="head"><span class="tag ${d.rec ? 'rec' : ''}">${d.id}${d.rec ? ' · önerim' : ''}</span><h2>${d.name}</h2></div>
+        <p class="desc">${d.desc}</p>
+        <div class="stage"><div class="zoomer" style="zoom:${zoom}"><div class="wall"><div class="menubar"></div>
+          <div class="island">${hdr()}<div class="body" id="body-${d.id}">${body(d.id)}</div></div></div></div></div>
+        <div class="foot"><span class="cap">Tıkla, yaz, gönder: hepsi çalışıyor. ‹ listeye döner, “Answer in terminal” terminali öne getirir.</span>
+          <button class="pick" data-act="pick" data-d="${d.id}">${picked === d.id ? 'Seçildi ✓' : 'Bunu beğendim'}</button></div>
+      </section>`).join('');
+    document.querySelectorAll('#types button').forEach(b => b.classList.toggle('on', b.dataset.type === type));
+    document.querySelectorAll('#zooms button').forEach(b => b.classList.toggle('on', Number(b.dataset.zoom) === zoom));
+  }
+  function flash(id, f) {
+    S[id].flash = f; render(id);
+    setTimeout(() => { reset(id); render(id); }, 1600);
+  }
+  function sendAnswer(id, text) { flash(id, { icon: '✓', title: 'Sent to Claude', text }); }
+  function submit(id) {
+    const st = S[id], q = Q[type];
+    if (!canSubmit(st)) return;
+    const parts = [...st.sel].sort().map(i => q.opts[i].l);
+    if (st.other.trim()) parts.push('“' + st.other.trim() + '”');
+    sendAnswer(id, (q.page && q.page[0] < q.page[1] ? 'Page 1 answered: ' : '') + parts.join(', '));
+  }
+  function report(event) { if (window.brainstorm) window.brainstorm.send(event); }
+
+  document.addEventListener('click', e => {
+    const button = e.target.closest('button');
+    if (button && button.dataset.type) { type = button.dataset.type; DESIGNS.forEach(d => reset(d.id)); renderAll(); return; }
+    if (button && button.dataset.zoom) {
+      zoom = Number(button.dataset.zoom);
+      document.querySelectorAll('#zooms button').forEach(b => b.classList.toggle('on', b === button));
+      document.querySelectorAll('.zoomer').forEach(z => { z.style.zoom = zoom; });
+      return;
+    }
+    const t = e.target.closest('[data-act]');
+    if (!t || t.tagName === 'INPUT') return;
+    const id = t.dataset.d, act = t.dataset.act, q = Q[type];
+    if (act === 'pick') { picked = id; report({ type: 'pick', choice: id }); renderAll(); return; }
+    if (act === 'back') { flash(id, { icon: '‹', grey: true, title: 'Back to the list', text: 'Tap the session row to bring the card back' }); return; }
+    if (act === 'term') { flash(id, { icon: '↗', grey: true, title: 'Terminal brought forward', text: 'Answer there; the card goes away' }); return; }
+    if (act === 'submit') { submit(id); return; }
+    if (act === 'note-send') { sendAnswer(id, 'Keep planning' + (S[id].noteText.trim() ? ': “' + S[id].noteText.trim() + '”' : '')); return; }
+    if (act === 'opt') {
+      const i = Number(t.dataset.i), o = q.opts[i], st = S[id];
+      if (q.kind === 'perm') { sendAnswer(id, o.l); return; }
+      if (q.kind === 'plan') {
+        if (o.note) { st.note = true; render(id); document.querySelector(`#body-${id} input[data-act=note]`).focus(); }
+        else sendAnswer(id, o.l);
+        return;
+      }
+      if (q.multi) { st.sel.has(i) ? st.sel.delete(i) : st.sel.add(i); }
+      else { st.sel = new Set([i]); st.other = ''; }
+      render(id);
+    }
+  });
+  document.addEventListener('input', e => {
+    const t = e.target; if (!t.dataset || !t.dataset.d) return;
+    const id = t.dataset.d, st = S[id], q = Q[type];
+    if (t.dataset.act === 'note') { st.noteText = t.value; return; }
+    if (t.dataset.act !== 'other') return;
+    st.other = t.value;
+    const box = document.getElementById('body-' + id);
+    if (!q.multi && st.other) { st.sel.clear(); box.querySelectorAll('.on[data-act=opt]').forEach(r => r.classList.remove('on')); }
+    t.closest('.a-row, .pill')?.classList.toggle('on', !!st.other);
+    const sb = box.querySelector('[data-act=submit]'); if (sb) sb.disabled = !canSubmit(st);
+  });
+  document.addEventListener('keydown', e => {
+    const t = e.target; if (e.key !== 'Enter' || !t.dataset || !t.dataset.d) return;
+    if (t.dataset.act === 'other') submit(t.dataset.d);
+    if (t.dataset.act === 'note') { const id = t.dataset.d; sendAnswer(id, 'Keep planning' + (S[id].noteText.trim() ? ': “' + S[id].noteText.trim() + '”' : '')); }
+  });
+  renderAll();
+</script>
+</body>
+</html>
