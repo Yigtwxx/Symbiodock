@@ -19,13 +19,20 @@ public enum HookConfigMerger {
         case unexpectedShape
     }
 
+    /// `Elicitation` is not installed: that hook runs before the terminal dialog, so the
+    /// terminal could not show it. Entries of ours left by older versions are removed.
     public static let claudeHooks: [Hook] = [
         Hook(event: "PermissionRequest", matcher: "*", timeout: 86400),
-        Hook(event: "Elicitation", matcher: nil, timeout: 86400),
     ]
 
+    /// Codex runs this hook before its terminal approval, so it must end soon: the hook is
+    /// killed after `codexHookTimeout`, and the bridge gives up by itself `codexBridgeDeadline`
+    /// seconds in (a margin before the kill) so Codex falls back to its terminal prompt.
+    public static let codexHookTimeout = 60
+    public static let codexBridgeDeadline = codexHookTimeout - 5
+
     public static let codexHooks: [Hook] = [
-        Hook(event: "PermissionRequest", matcher: nil, timeout: 86400),
+        Hook(event: "PermissionRequest", matcher: nil, timeout: codexHookTimeout),
     ]
 
     private static let marker = "symbiodock-bridge"
@@ -71,9 +78,17 @@ public enum HookConfigMerger {
 
         if isCurrent(events, hooks: hooks, command: command) { return nil }
 
+        // Events that held only our entries and are not installed any more disappear whole.
+        var removedEvents: Set<String> = []
         for index in events.indices {
-            events[index].groups = events[index].groups.compactMap(strippingOurs)
+            let before = events[index].groups
+            events[index].groups = before.compactMap(strippingOurs)
+            if events[index].groups.isEmpty, !before.isEmpty,
+               !hooks.contains(where: { $0.event == events[index].event }) {
+                removedEvents.insert(events[index].event)
+            }
         }
+        events.removeAll { removedEvents.contains($0.event) }
         for hook in hooks {
             var group: Group = []
             if let matcher = hook.matcher { group.append(Member("matcher", .string(matcher))) }
@@ -90,7 +105,7 @@ public enum HookConfigMerger {
         }
 
         // Existing events keep their place; new ones are inserted where no line changes.
-        var newTable = table
+        var newTable = table.filter { !removedEvents.contains($0.key) }
         for (event, groups) in events {
             let value = OrderedJSON.array(groups.map { .object($0) })
             if let index = newTable.firstIndex(where: { $0.key == event }) {

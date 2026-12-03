@@ -59,7 +59,11 @@ Invoked as `symbiodock-bridge --source claude|codex`.
 Runs on every launch, off the main thread.
 
 - Claude Code, `~/.claude/settings.json`: adds command hooks for `PermissionRequest`
-  (matcher `*`; it also carries `AskUserQuestion` and `ExitPlanMode`) and `Elicitation`.
+  (matcher `*`; it also carries `AskUserQuestion` and `ExitPlanMode`). `Elicitation` is not
+  installed (2026-12-03): that hook runs before the terminal dialog, so the terminal could
+  not show the form while the card waited. An `Elicitation` entry of ours left by an earlier
+  version is removed on the next launch (only entries whose command is our bridge; foreign
+  entries, key order and layout are kept; an event key only we created is removed too).
   `PreToolUse` is not used: while a `PreToolUse` hook waits, the terminal does not show the
   question (§6).
 - Codex, `~/.codex/hooks.json`: adds a command hook for `PermissionRequest`.
@@ -71,8 +75,15 @@ Runs on every launch, off the main thread.
 - If a file is not valid JSON, it is left untouched and the right-click menu shows a warning.
 - Codex asks the user to approve a new or changed hook once in `/hooks`. The menu shows a
   one-line hint the first time.
-- Hook `timeout`: 86400 s. The terminal dialog shows at the same time, so a long wait never
-  blocks the owner (§6).
+- Hook `timeout`: Claude `PermissionRequest` 86400 s. The terminal dialog shows at the same
+  time, so a long wait never blocks the owner (§6).
+- Codex hook `timeout`: 60 s (2026-12-03). Codex runs the hook before its terminal approval,
+  so a long timeout would hide the approval. With `--source codex` the bridge gives up by
+  itself after 55 s without an answer (`HookConfigMerger.codexBridgeDeadline`, derived from the
+  60 s): it closes the socket and exits 0 with no output, and Codex asks in the terminal. The
+  app drops the pending question when the connection closes (no reply written); a late tap on
+  the card does nothing. Claude has no deadline. Debug builds honour
+  `SYMBIODOCK_BRIDGE_DEADLINE` (seconds) for tests.
 
 ### 4.3 `AnswerServer` (app)
 
@@ -133,7 +144,8 @@ differently; the first attempts failed for that reason).
 6. The owner's `permissions.defaultMode` is `bypassPermissions`: ordinary permission requests
    are rare for the owner; the questions to answer are mostly `AskUserQuestion` and plans.
 7. Not verified: Codex (it requires approving a new hook in `/hooks` first; the owner checks it
-   live), `Elicitation`, plan rejection, several questions in one `AskUserQuestion`.
+   live; its hook and `Elicitation` run before the terminal prompt, hence the 60 s fallback and
+   no `Elicitation` hook, §4.2), `Elicitation`, plan rejection, several questions in one `AskUserQuestion`.
 
 Captured payloads (user content replaced): `Packages/SymbiodockCore/Tests/SymbiodockCoreTests/
 Fixtures/Hooks/`.

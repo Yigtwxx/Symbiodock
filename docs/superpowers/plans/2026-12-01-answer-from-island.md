@@ -161,8 +161,8 @@ public struct BridgeEnvelope: Codable, Sendable { public let source: HookSource;
 
 public enum HookConfigMerger {
     public struct Hook: Equatable { public let event: String; public let matcher: String?; public let timeout: Int }
-    public static let claudeHooks: [Hook]   // PermissionRequest "*", Elicitation nil; timeout 86400
-    public static let codexHooks: [Hook]    // PermissionRequest nil; timeout 86400
+    public static let claudeHooks: [Hook]   // PermissionRequest "*"; timeout 86400 (Elicitation no longer installed, 2026-12-03)
+    public static let codexHooks: [Hook]    // PermissionRequest nil; timeout 60 (2026-12-03)
     /// Returns the new file bytes, or nil when nothing changes. Throws on invalid JSON.
     /// Ours = any hook whose "command" contains "symbiodock-bridge".
     public static func merged(_ existing: Data?, hooks: [Hook], command: String) throws -> Data?
@@ -170,7 +170,7 @@ public enum HookConfigMerger {
 ```
 
 - Merge rules: keep every foreign group and hook in order; remove our stale entries (other path or timeout); append ours as `{"matcher": m, "hooks": [{"type": "command", "command": command, "timeout": t}]}` (no `matcher` key when nil); keep all other top-level keys; output pretty-printed with sorted keys only if the input was empty, otherwise `JSONSerialization` `.prettyPrinted` + `.withoutEscapingSlashes`.
-- Timeout is 86400 s for every hook (spec §4.2).
+- Timeout: 86400 s for Claude; Codex 60 s with a 55 s bridge deadline (spec §4.2, 2026-12-03).
 
 - [ ] **Step 1: Failing tests** — frame round trip, split buffer returns nil until complete, oversize throws. Merger: nil/empty file → creates `hooks`; already current → nil; moved app path → replaced; foreign Vibe Island entries on the same events kept and still first; unrelated top-level keys kept; invalid JSON throws.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
@@ -270,7 +270,8 @@ The look is iterated with the owner after this task; this version must be functi
 6. Plan approval `Approve`; `Answer in terminal` brings the terminal forward and the terminal dialog works.
 7. Answer in the terminal while the card is shown; the card disappears.
 8. Quit Symbiodock; questions are asked in the terminal as before.
-9. Codex permission `Allow` / `Deny` (after approving the hook once in `/hooks`).
+9. Codex permission `Allow` / `Deny` (after approving the hook once in `/hooks`; the hook has a 60 s timeout and the bridge falls back after 55 s).
+9a. Codex: answer nothing for 60 s → the approval appears in the terminal and the card disappears.
 10. Two sessions waiting at once; oldest first, the other follows.
 11. Typing in `Other…` does not steal focus permanently; the island still drags and hovers normally.
 12. Back chevron to the list, then tap the asking row: the card comes back. Collapse and hover again: the card is there.

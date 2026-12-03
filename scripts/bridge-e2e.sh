@@ -10,7 +10,7 @@ SOCK="$DIR/a.sock"
 trap 'kill $SERVER 2>/dev/null; rm -rf "$DIR"' EXIT
 ok=0
 
-# $1 = reply mode (reply | close)
+# $1 = reply mode (reply | close | silent)
 serve() {
   python3 -I - "$SOCK" "$1" "$DIR/seen.json" <<'PY' &
 import json, os, socket, struct, sys
@@ -27,6 +27,9 @@ open(seen, "wb").write(body)
 if mode == "reply":
     out = b'{"decision":"allow"}'
     conn.sendall(struct.pack(">I", len(out)) + out)
+if mode == "silent":
+    # Never replies; waits until the bridge closes its end.
+    while conn.recv(1): pass
 conn.close(); srv.close()
 PY
   SERVER=$!
@@ -53,5 +56,14 @@ OUT=$(echo '{"q":1}' | "$BRIDGE" --source codex); RC=$?
 wait $SERVER 2>/dev/null
 if [ "$RC" = 0 ] && [ -z "$OUT" ]; then ok=$((ok+1)); else echo "case 3 failed (rc=$RC)"; fi
 
-echo "$ok/3 ok"
-[ "$ok" = 3 ]
+# 4. Codex source against a server that never replies: gives up at the deadline, no output
+rm -f "$SOCK"
+serve silent
+START=$SECONDS
+OUT=$(echo '{"q":1}' | SYMBIODOCK_BRIDGE_DEADLINE=1 "$BRIDGE" --source codex); RC=$?
+ELAPSED=$((SECONDS-START))
+wait $SERVER 2>/dev/null   # returns only because the bridge closed the socket
+if [ "$RC" = 0 ] && [ -z "$OUT" ] && [ "$ELAPSED" -le 5 ]; then ok=$((ok+1)); else echo "case 4 failed (rc=$RC elapsed=$ELAPSED)"; fi
+
+echo "$ok/4 ok"
+[ "$ok" = 4 ]

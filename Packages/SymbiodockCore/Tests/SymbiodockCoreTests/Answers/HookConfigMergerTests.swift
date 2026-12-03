@@ -29,10 +29,9 @@ struct HookConfigMergerTests {
     @Test func constantsMatchSpec() {
         #expect(HookConfigMerger.claudeHooks == [
             .init(event: "PermissionRequest", matcher: "*", timeout: 86400),
-            .init(event: "Elicitation", matcher: nil, timeout: 86400),
         ])
         #expect(HookConfigMerger.codexHooks == [
-            .init(event: "PermissionRequest", matcher: nil, timeout: 86400),
+            .init(event: "PermissionRequest", matcher: nil, timeout: 60),
         ])
     }
 
@@ -46,13 +45,63 @@ struct HookConfigMergerTests {
         #expect(hook["type"] as? String == "command")
         #expect(hook["command"] as? String == command)
         #expect(hook["timeout"] as? Int == 86400)
-        let elicitation = try groups(out, "Elicitation")
-        #expect(elicitation[0]["matcher"] == nil)
+        // Elicitation is no longer installed.
+        let hooks = try #require(out["hooks"] as? [String: Any])
+        #expect(hooks["Elicitation"] == nil)
     }
 
     @Test func alreadyCurrentReturnsNil() throws {
         let first = try merge(nil, hooks: HookConfigMerger.claudeHooks, command: command)
         #expect(try HookConfigMerger.merged(first, hooks: HookConfigMerger.claudeHooks, command: command) == nil)
+    }
+
+    @Test func codexEntryWithOldTimeoutIsReplaced() throws {
+        let old = json("""
+        {"hooks": {"PermissionRequest": [{"hooks": [
+          {"type": "command", "command": "\(command)", "timeout": 86400}]}]}}
+        """)
+        let out = try root(merge(old, hooks: HookConfigMerger.codexHooks, command: command))
+        let permission = try groups(out, "PermissionRequest")
+        #expect(permission.count == 1)
+        #expect((permission[0]["hooks"] as? [[String: Any]])?.first?["timeout"] as? Int == 60)
+    }
+
+    @Test func ourElicitationEntryIsRemovedAndForeignOneStays() throws {
+        let existing = json("""
+        {"hooks": {
+          "Elicitation": [
+            {"hooks": [{"type": "command", "command": "echo foreign"}]},
+            {"hooks": [{"type": "command", "command": "\(command)", "timeout": 86400}]}
+          ],
+          "PermissionRequest": [{"matcher": "*", "hooks": [
+            {"type": "command", "command": "\(command)", "timeout": 86400}]}]
+        }}
+        """)
+        let out = try merge(existing, hooks: HookConfigMerger.claudeHooks, command: command)
+        let parsed = try root(out)
+        let elicitation = try groups(parsed, "Elicitation")
+        #expect(elicitation.count == 1)
+        #expect(commands(elicitation[0]) == ["echo foreign"])
+        #expect(commands(try groups(parsed, "PermissionRequest")[0]) == [command])
+        let keys = try OrderedJSON.parse(out)["hooks"]?.members?.map(\.key)
+        #expect(keys == ["Elicitation", "PermissionRequest"])
+        #expect(try HookConfigMerger.merged(out, hooks: HookConfigMerger.claudeHooks, command: command) == nil)
+    }
+
+    @Test func eventOnlyWeCreatedIsRemovedWhole() throws {
+        let existing = json("""
+        {"model": "opus", "hooks": {
+          "Stop": [],
+          "Elicitation": [{"hooks": [{"type": "command", "command": "\(command)", "timeout": 86400}]}],
+          "PermissionRequest": [{"matcher": "*", "hooks": [
+            {"type": "command", "command": "\(command)", "timeout": 86400}]}]
+        }}
+        """)
+        let out = try merge(existing, hooks: HookConfigMerger.claudeHooks, command: command)
+        let keys = try OrderedJSON.parse(out)["hooks"]?.members?.map(\.key)
+        // A foreign event that was already empty stays; ours is gone.
+        #expect(keys == ["Stop", "PermissionRequest"])
+        #expect(try HookConfigMerger.merged(out, hooks: HookConfigMerger.claudeHooks, command: command) == nil)
     }
 
     @Test func movedAppPathIsReplaced() throws {
@@ -93,7 +142,7 @@ struct HookConfigMergerTests {
         #expect(commands(permission[1]) == ["echo mine"])
         #expect(commands(permission[2]) == [command])
         #expect(try groups(out, "Stop").count == 1)
-        #expect(try groups(out, "Elicitation").count == 1)
+        #expect((out["hooks"] as? [String: Any])?["Elicitation"] == nil)
     }
 
     @Test func staleHookInSharedGroupKeepsForeignSibling() throws {
@@ -249,7 +298,7 @@ struct HookConfigMergerTests {
         #expect(value.members?.map(\.key) == ["zeta", "alpha", "hooks"])
         #expect(value["zeta"] == .number("1.0"))
         #expect(value["alpha"] == .object([.init("y", .number("1e3")), .init("x", .number("-0"))]))
-        #expect(value["hooks"]?.members?.map(\.key) == ["Stop", "PermissionRequest", "Elicitation"])
+        #expect(value["hooks"]?.members?.map(\.key) == ["Stop", "PermissionRequest"])
         let stop = OrderedJSON.array([.object([.init("hooks", .array([.object([
             .init("command", .string("z")), .init("type", .string("command")), .init("timeout", .number("3.50")),
         ])]))])])

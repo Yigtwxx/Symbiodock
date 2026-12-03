@@ -84,6 +84,22 @@ guard let request = try? JSONEncoder().encode(BridgeEnvelope(source: source, pay
     writeAll(fd, AnswerFrame.encode(request))
 else { bail() }
 
+/// Codex kills the hook after `HookConfigMerger.codexHookTimeout`; the bridge leaves first so
+/// the terminal approval appears. Claude's hook runs beside its terminal dialog: no deadline.
+func deadlineSeconds() -> Double? {
+    guard source == .codex else { return nil }
+    #if DEBUG
+    if let text = ProcessInfo.processInfo.environment["SYMBIODOCK_BRIDGE_DEADLINE"],
+        let seconds = Double(text), seconds > 0
+    {
+        return seconds
+    }
+    #endif
+    return Double(HookConfigMerger.codexBridgeDeadline)
+}
+
+let deadline = deadlineSeconds().map { Date().addingTimeInterval($0) }
+
 var received = Data()
 var chunk = [UInt8](repeating: 0, count: 65536)
 while true {
@@ -94,6 +110,18 @@ while true {
         }
     } catch {
         bail()
+    }
+    if let deadline {
+        let left = Int32(min(deadline.timeIntervalSinceNow * 1000, Double(Int32.max)))
+        if left <= 0 { close(fd); bail() }
+        var wait = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        let ready = poll(&wait, 1, left)
+        if ready < 0 {
+            if errno == EINTR { continue }
+            bail()
+        }
+        // Timed out: no answer, so the terminal asks; closing tells the app to drop the card.
+        if ready == 0 { close(fd); bail() }
     }
     let count = read(fd, &chunk, chunk.count)
     if count < 0 {
