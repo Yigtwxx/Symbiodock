@@ -125,7 +125,7 @@ of `"disable"` in any of them turns it off. If none can be read, the auto mode r
 ## 5. Sent confirmation
 
 After any answer the card body is replaced for 0.9 s by a centred mint check (28 pt circle `#63E6A9`
-with a soft glow) and "Sent to Claude" + the answer in one line (10.5 pt, 55 % white); then the next
+with a soft glow), "Sent to <tool>" (13 pt semibold) and under it the answer in one line (10.5 pt, 55 % white); then the next
 question shows, or the list returns. Reduce Motion: no scale, fade only. The answer is sent
 immediately, before the confirmation; the confirmation is display only.
 
