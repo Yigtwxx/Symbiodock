@@ -254,7 +254,7 @@ private struct ChoicesBody: View {
                 context: context, pages: (page, questions.count), onPage: { page = $0 }
             ) {
                 SubmitButton(
-                    title: isLast ? "Submit ↵" : "Next ↵",
+                    title: isLast ? "Submit" : "Next",
                     isEnabled: isLast ? allAnswered : !values(page).isEmpty, action: advance)
             }
         }

@@ -45,8 +45,9 @@ Top to bottom, one column:
    Row heights: choices 21 pt, permission 20 pt, plan 18 pt.
 4. **Footer**, 21 pt, inset 16 pt left: pet 14 pt, session title (85 % white, semibold), tool name
    (50 % white), page dots when there is more than one question, flexible space,
-   `Answer in terminal ↗` (light blue `rgba(122,182,255,.85)`), and for choices the `Next ↵` /
-   `Submit ↵` button.
+   `Answer in terminal ↗` (light blue `rgba(122,182,255,.85)`), and for choices the `Next` /
+   `Submit` button (no `↵`: the panel has the keyboard only while a field edits, so Return would reach the
+   terminal and pick its highlighted choice; owner chose this, 2026-12-03).
 
 ## 3. Rows and colour
 
@@ -69,7 +70,7 @@ optional badge, description (10.5 pt, 42 % white, tail-truncated). Hover: row ba
 - "Something else…" row: key with the next number, inline text field (placeholder "Something else…").
   Typing selects the row and, in single select, clears the picked option (today's rule).
 - Submit button: 20 pt, radius 10; disabled = 12 % white fill, 35 % white text; enabled = green
-  `#30D158` fill, near-black text. Label `Next ↵` before the last page, `Submit ↵` on it.
+  `#30D158` fill, near-black text. Label `Next` before the last page, `Submit` on it.
 - Page dots: 4 pt, 25 % white, current one blue `#5EA8FF`.
 - Amber `#FFD60A` stays only the attention colour (dot, tab dot, "1 question").
 

@@ -939,7 +939,7 @@ public enum PlanBypass {
 
 1. A real permission: green `Allow`, blue `Always allow`, red `Deny`; each works from the island.
 2. `AskUserQuestion` with a recommended option: green `Recommended` badge; the answer reaches Claude.
-3. Single and multi choice, `Something else…` typed, two pages with the dots and `Next ↵` / `Submit ↵`.
+3. Single and multi choice, `Something else…` typed, two pages with the dots and `Next` / `Submit`.
 4. Plan in a bypass session (yours): first row `Yes, bypass permissions` → status line shows bypass permissions on. In a session without bypass: `Yes, and use auto mode` → auto mode on.
 5. Plan: `Yes, manually approve edits` → edits ask again.
 6. Plan: `Tell Claude what to change` with a note → Claude keeps planning and uses the note; Esc in the note field returns to the rows.
