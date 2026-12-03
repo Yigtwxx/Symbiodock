@@ -78,11 +78,12 @@ enum DemoQuestions {
          "tool_name":"AskUserQuestion"}
         """#
 
-    /// `claude-permission-exitplanmode.json`
+    /// Shaped like `claude-permission-exitplanmode.json`, with a title and numbered steps so the
+    /// card's preview has lines to show.
     private static let plan = #"""
         {"cwd":"/Users/example/project","hook_event_name":"PermissionRequest","permission_mode":"plan",
          "session_id":"00000000-0000-4000-8000-000000000001",
-         "tool_input":{"plan":"Create an empty file named `z` in the project root (`touch z`), then verify it exists and is 0 bytes.\n",
+         "tool_input":{"plan":"# Fix the login redirect\n\n1. Read the session middleware and find where the redirect target is dropped.\n2. Keep the `next` parameter through the OAuth round trip.\n3. Add a regression test for the signed-out deep link.\n",
                        "planFilePath":"/Users/example/.claude/plans/example-plan.md"},
          "tool_name":"ExitPlanMode"}
         """#

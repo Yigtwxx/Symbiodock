@@ -190,13 +190,15 @@ struct QuestionFieldRow<Trailing: View>: View {
     let fieldID: String
     @Binding var text: String
     var isSelected: Bool
+    var focusOnAppear = false
     let onSubmit: () -> Void
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
         HStack(spacing: 7) {
             NumberKey(number: number, tone: tone, isTinted: isSelected, isSelected: isSelected)
-            IslandTextField(text: $text, placeholder: placeholder, fieldID: fieldID, onSubmit: onSubmit, isBare: true)
+            IslandTextField(text: $text, placeholder: placeholder, fieldID: fieldID, onSubmit: onSubmit, isBare: true,
+                focusOnAppear: focusOnAppear)
                 .frame(height: height)
             trailing()
         }

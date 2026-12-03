@@ -23,28 +23,66 @@ struct QuestionGate<List: View>: View {
     let onOpen: (AgentSession) -> Void
     @ViewBuilder let list: () -> List
 
+    /// The answer just sent, shown for a moment in place of the next card or the list.
+    @State private var sent: SentAnswer?
+    #if DEBUG
+    @Environment(\.questionDemoState) private var demoState
+    #endif
+
     var body: some View {
-        if let item = questions.current {
-            let session = questions.session(for: item, in: rows.map(\.session))
-            let reachable = questions.items.filter { !questions.dismissed.contains($0.id) }
-            QuestionCard(
-                request: item.request, session: session,
-                position: (reachable.firstIndex { $0.id == item.id } ?? 0) + 1,
-                count: reachable.count,
-                onAnswer: { questions.answer(item.id, with: $0) },
-                onTerminal: {
-                    questions.release(item.id)
-                    if let session { onOpen(session) }
-                },
-                onBack: { questions.dismissToList(item.id) })
-                // Each question starts with nothing picked and nothing typed.
-                .id(item.id)
-                .padding(.top, topInset)
-                .transition(.opacity)
-        } else {
-            list()
+        Group {
+            if let sent {
+                SentConfirmation(tool: sent.tool, answer: sent.text)
+                    .padding(.top, topInset)
+                    .transition(.opacity)
+            } else if let item = questions.current {
+                let session = questions.session(for: item, in: rows.map(\.session))
+                let reachable = questions.items.filter { !questions.dismissed.contains($0.id) }
+                QuestionCard(
+                    request: item.request, session: session,
+                    position: (reachable.firstIndex { $0.id == item.id } ?? 0) + 1,
+                    count: reachable.count,
+                    onAnswer: { answer in
+                        let confirmation = SentAnswer(
+                            id: item.id, text: AnswerSummary.text(for: answer, to: item.request.question),
+                            tool: QuestionCard.askingTool(request: item.request, session: session))
+                        questions.answer(item.id, with: answer)
+                        withAnimation(.easeOut(duration: 0.18)) { sent = confirmation }
+                    },
+                    onTerminal: {
+                        questions.release(item.id)
+                        if let session { onOpen(session) }
+                    },
+                    onBack: { questions.dismissToList(item.id) })
+                    // Each question starts with nothing picked and nothing typed.
+                    .id(item.id)
+                    .padding(.top, topInset)
+                    .transition(.opacity)
+            } else {
+                list()
+            }
         }
+        .task(id: sent?.id) {
+            guard sent != nil else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.18)) { sent = nil }
+        }
+        #if DEBUG
+        .onAppear {
+            if demoState == .sent {
+                sent = SentAnswer(id: UUID(), text: "Approve, auto-accept edits", tool: .claudeCode)
+            }
+        }
+        #endif
     }
+}
+
+/// What the confirmation after an answer shows; the text is user content, never logged.
+private struct SentAnswer: Equatable {
+    let id: UUID
+    let text: String
+    let tool: AgentTool
 }
 
 /// One question from an agent, with the ways to answer it (A1 look; spec 2026-12-03).
@@ -72,7 +110,10 @@ struct QuestionCard: View {
             onTerminal: onTerminal, onBack: onBack)
     }
 
-    private var tool: AgentTool {
+    private var tool: AgentTool { Self.askingTool(request: request, session: session) }
+
+    /// The tool that asked: the listed session's, else the one the request came from.
+    static func askingTool(request: HookRequest, session: AgentSession?) -> AgentTool {
         session?.tool ?? (request.source == .codex ? .codex : .claudeCode)
     }
 
@@ -260,39 +301,92 @@ private struct ChoicesBody: View {
     }
 }
 
-/// `ExitPlanMode`: the plan's first lines and `Approve`. Rejecting a plan is done in the
-/// terminal (spec §3).
+/// `ExitPlanMode`: the plan's first lines and the terminal's three choices; the third turns
+/// into a note field (spec §2, §4).
 private struct PlanBody: View {
     let plan: String
     let context: CardContext
     let onAnswer: (HookAnswer) -> Void
 
-    private var firstLines: String {
-        plan.split(separator: "\n", omittingEmptySubsequences: true)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .prefix(3)
-            .joined(separator: "\n")
-    }
+    @State private var isWritingNote = false
+    @State private var note = ""
+    #if DEBUG
+    @Environment(\.questionDemoState) private var demoState
+    #endif
+
+    private var preview: PlanPreview { PlanPreview(plan: plan) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            LegacyTopBar(context: context)
-            QuestionTitle(text: "Approve the plan?")
-            Text(firstLines.isEmpty ? "No plan text" : firstLines)
-                .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.75))
-                .lineLimit(3)
-                .truncationMode(.tail)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .background(QuestionStyle.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                CardButton(title: "Approve", kind: .primary) { onAnswer(.approvePlan(.acceptEdits)) }
+        VStack(alignment: .leading, spacing: 0) {
+            QuestionLine(context: context) {
+                AttentionDot()
+                Text("Approve the plan?").foregroundStyle(.white).fixedSize()
+                if let title = preview.title {
+                    Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.5))
+                        .truncationMode(.tail)
+                }
             }
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(preview.lines.enumerated()), id: \.offset) { _, line in planLine(line) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(height: 28)
+            .padding(.leading, 16)
+            .padding(.bottom, 2)
+            QuestionList(overflows: false) {
+                QuestionRow(
+                    number: 1, label: "Yes, auto-accept edits", description: "Claude edits without asking",
+                    tone: .green, height: 18
+                ) { onAnswer(.approvePlan(.acceptEdits)) }
+                QuestionRow(
+                    number: 2, label: "Yes, ask before each edit", description: "You approve every change",
+                    tone: .blue, height: 18
+                ) { onAnswer(.approvePlan(.askEachEdit)) }
+                if isWritingNote {
+                    QuestionFieldRow(
+                        number: 3, tone: .orange, height: 18, placeholder: "Tell Claude what to change…",
+                        fieldID: "plan-note", text: $note, isSelected: true, focusOnAppear: true,
+                        onSubmit: keepPlanning
+                    ) {
+                        SubmitButton(title: "Send ↵", color: QuestionPalette.orange, isEnabled: true, action: keepPlanning)
+                    }
+                    .onExitCommand {
+                        isWritingNote = false
+                        note = ""
+                    }
+                } else {
+                    QuestionRow(
+                        number: 3, label: "No, keep planning", description: "Tell Claude what to change",
+                        tone: .orange, height: 18
+                    ) { isWritingNote = true }
+                }
+            }
+            Spacer(minLength: 0)
+            QuestionFooter(context: context) { EmptyView() }
         }
+        #if DEBUG
+        .onAppear { if demoState == .planNote { isWritingNote = true } }
+        #endif
+    }
+
+    /// A numbered step's number is orange.
+    private func planLine(_ line: String) -> some View {
+        let number = line.prefix { $0.isNumber || $0 == "." }
+        let hasNumber = number.count > 1 && number.last == "."
+        let numberText = Text(hasNumber ? String(number) : "").foregroundColor(QuestionPalette.orange)
+        let rest = hasNumber ? line.dropFirst(number.count).trimmingCharacters(in: .whitespaces) : line
+        return Text("\(numberText)\(hasNumber ? " " : "")\(rest)")
+            .font(.system(size: 10))
+            .foregroundStyle(.white.opacity(0.72))
+            .lineLimit(1)
+            .frame(height: 14, alignment: .leading)
+    }
+
+    private func keepPlanning() {
+        let text = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        onAnswer(.deny(message: text.isEmpty ? "Keep planning." : text))
     }
 }
 

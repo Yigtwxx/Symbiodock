@@ -172,6 +172,7 @@ enum DebugRender {
         for (name, demos) in [
             ("permission", ["permission"]), ("choices", ["choices"]), ("plan", ["plan"]),
             ("form", ["form"]), ("recommended", ["recommended"]), ("pages", ["pages", "plan"]),
+            ("plan-note", ["plan"]), ("sent", ["plan"]),
         ] {
             let state = IslandState()
             state.setAgentSessions([asker])
@@ -180,8 +181,18 @@ enum DebugRender {
             let questions = PendingQuestions()
             for demo in demos { DemoQuestions.apply(demo, to: questions) }
             write(
-                ExpandedPreview(state: state, questions: questions), size: CGSize(width: 640, height: 210),
+                ExpandedPreview(state: state, questions: questions)
+                    .environment(\.questionDemoState, demoState(name)),
+                size: CGSize(width: 640, height: 210),
                 named: "expanded-question-\(name)", to: directory)
+        }
+    }
+
+    private static func demoState(_ name: String) -> QuestionDemoState {
+        switch name {
+        case "plan-note": .planNote
+        case "sent": .sent
+        default: .none
         }
     }
 

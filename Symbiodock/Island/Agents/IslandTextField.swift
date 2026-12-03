@@ -12,11 +12,14 @@ struct IslandTextField: View {
     var onSubmit: () -> Void = {}
     /// No well and no border: for a field that sits inside a row.
     var isBare = false
+    /// Takes the keyboard when it appears, the way a click on it would.
+    var focusOnAppear = false
 
     @Environment(IslandGeometry.self) private var geometry: IslandGeometry?
 
     var body: some View {
-        TextFieldRepresentable(text: $text, placeholder: placeholder, onSubmit: onSubmit)
+        TextFieldRepresentable(
+            text: $text, placeholder: placeholder, onSubmit: onSubmit, focusOnAppear: focusOnAppear)
             // One line tall, centred in whatever height the caller gives the field.
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, isBare ? 0 : 8)
@@ -46,6 +49,7 @@ struct TextFieldRepresentable: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
     let onSubmit: () -> Void
+    var focusOnAppear = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -69,6 +73,14 @@ struct TextFieldRepresentable: NSViewRepresentable {
             ])
         field.stringValue = text
         field.delegate = context.coordinator
+        if focusOnAppear {
+            // The view is in a window on the next turn; then take the keyboard like a click.
+            DispatchQueue.main.async { [weak field] in
+                guard let field, let window = field.window else { return }
+                (window as? OverlayPanel)?.beginTextInput()
+                window.makeFirstResponder(field)
+            }
+        }
         return field
     }
 
